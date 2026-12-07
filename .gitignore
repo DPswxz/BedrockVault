@@ -1,0 +1,17 @@
+# Local SQLite database (contains personal Microsoft/PlayFab tokens & local cache)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment & OS files
+.env
+.DS_Store
+Thumbs.db

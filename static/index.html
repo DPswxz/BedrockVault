@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BedrockVault · 基岩版市场与 Add-On 库</title>
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand" onclick="closeDetailView(); switchTab('bestsellers')">
+        <div class="brand-cube" aria-hidden="true">
+          <div class="cube-top"></div>
+          <div class="cube-mid"></div>
+        </div>
+        <div>
+          <div class="brand-name">Bedrock<span class="brand-accent">Vault</span></div>
+          <div class="brand-sub">基岩版市场与 Add-On 库</div>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="side-section">
+          <div class="side-label">浏览导航</div>
+          <nav class="side-nav" id="navTabs">
+            <button class="side-btn active" data-tab="bestsellers">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                <span>热销榜</span>
+              </span>
+            </button>
+            <button class="side-btn" data-tab="catalog">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                <span>全部市场</span>
+              </span>
+              <span class="side-cnt" id="cntAll">-</span>
+            </button>
+            <button class="side-btn" data-tab="sales">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+                <span>打折监控</span>
+              </span>
+              <span class="side-cnt" id="cntSale">-</span>
+            </button>
+            <button class="side-btn" data-tab="updates">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+                <span>更新记录</span>
+              </span>
+              <span class="side-cnt" id="cntUpdates">-</span>
+            </button>
+            <button class="side-btn" data-tab="owned">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                <span>我的库存</span>
+              </span>
+              <span class="side-cnt" id="cntOwned">-</span>
+            </button>
+            <button class="side-btn" data-tab="profile">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>个人主页</span>
+              </span>
+            </button>
+            <button class="side-btn" data-tab="sync">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M12 14v3l2 1"/></svg>
+                <span>采集调度</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="side-section" id="sideCatSection">
+          <div class="side-label">内容分类</div>
+          <div class="side-nav" id="categoryTabs">
+            <button class="side-btn active" data-cat="All">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+                <span>全部 DLC</span>
+              </span>
+              <span class="side-cnt" id="catCntAll">-</span>
+            </button>
+            <button class="side-btn" data-cat="Add-On">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>
+                <span>Add-Ons</span>
+              </span>
+              <span class="side-cnt" id="catCntAddOn">-</span>
+            </button>
+            <button class="side-btn" data-cat="World">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                <span>地图世界</span>
+              </span>
+              <span class="side-cnt" id="catCntWorld">-</span>
+            </button>
+            <button class="side-btn" data-cat="Mash-Up">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+                <span>混搭包</span>
+              </span>
+              <span class="side-cnt" id="catCntMashUp">-</span>
+            </button>
+            <button class="side-btn" data-cat="Texture Pack">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></svg>
+                <span>材质包</span>
+              </span>
+              <span class="side-cnt" id="catCntTexture">-</span>
+            </button>
+            <button class="side-btn" data-cat="Skin Pack">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+                <span>皮肤包</span>
+              </span>
+              <span class="side-cnt" id="catCntSkin">-</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="side-section" id="sideFilterSection">
+          <div class="side-label">快捷筛选</div>
+          <div class="side-toggles">
+            <button class="side-toggle active" id="btnOnlyPaid" onclick="toggleOnlyPaid()">仅看付费内容</button>
+            <button class="side-toggle" id="btnOnlyUnowned" onclick="toggleOnlyUnowned()">仅看未拥有</button>
+            <button class="side-toggle" id="btnCurrency" onclick="toggleCurrency()">
+              <span class="side-btn-left">
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>
+                <span id="currencyLabel">币种：Minecoins</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Account & Sync Status -->
+      <div class="sidebar-footer">
+        <div class="sync-status-box">
+          <div class="sync-status-row">
+            <span class="sync-dot" id="syncDot"></span>
+            <span id="sidebarNextSync">下次采集：-</span>
+          </div>
+          <button id="btnSyncNow" class="btn btn-secondary btn-full">立即同步数据</button>
+        </div>
+        <div id="accountArea" class="account-box">
+          <button class="btn btn-emerald btn-full" onclick="openLoginModal()">登录微软账号</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Main Workspace -->
+    <div class="main-column">
+      <!-- Clean Top Search & Sort Header -->
+      <header class="topbar">
+        <button id="btnToggleSidebar" class="sidebar-toggle-btn" onclick="toggleSidebar()" title="收缩/展开侧边栏">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <line x1="9" y1="4" x2="9" y2="20"></line>
+          </svg>
+        </button>
+
+        <div class="global-search">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M20 20l-3.5-3.5"></path>
+          </svg>
+          <input
+            type="text"
+            id="searchInput"
+            class="global-search-input"
+            placeholder="搜索 Add-On、地图、材质包、作者..."
+            autocomplete="off"
+          />
+          <kbd class="kbd-hint">Ctrl K</kbd>
+        </div>
+
+        <div class="topbar-controls" id="catalogControls">
+          <span class="result-badge" id="resultSummary">加载中...</span>
+          <select id="sortSelect" class="select-clean">
+            <option value="popular_desc">热销人气最高</option>
+            <option value="modified_desc">最近更新优先</option>
+            <option value="discount_desc">折扣幅度最大</option>
+            <option value="price_asc">价格从低到高</option>
+            <option value="price_desc">价格从高到低</option>
+            <option value="rating_desc">评分最高</option>
+            <option value="newest">最新上架</option>
+          </select>
+          <div class="view-switch">
+            <button class="v-btn active" id="btnViewGrid" onclick="setViewMode('grid')" title="大图网格">
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            </button>
+            <button class="v-btn" id="btnViewList" onclick="setViewMode('list')" title="列表视图">
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-body">
+        <div id="demoBanner" class="demo-banner hidden">
+          <span>当前为示例预览数据 — 登录微软账号后将自动同步你的真实基岩版 Add-On 库存与全站热销榜。</span>
+          <button class="btn btn-emerald btn-sm" onclick="openLoginModal()">登录微软账号</button>
+        </div>
+
+        <!-- Big Image Grid View -->
+        <section id="viewCatalog">
+          <div class="view-title-row">
+            <h1 id="viewTitle">🔥 热销榜</h1>
+          </div>
+          <div id="itemsContainer" class="chunk-grid"></div>
+          <div class="pagination-bar" id="pagination"></div>
+        </section>
+
+        <!-- Full-Width Immersive Detail View -->
+        <section id="viewDetail" class="detail-page hidden">
+          <div class="detail-topbar">
+            <button class="btn btn-secondary" onclick="closeDetailView()">← 返回列表</button>
+            <div class="detail-top-title">
+              <span id="detailTitle">-</span>
+              <span id="detailCreator" class="detail-creator-sub"></span>
+            </div>
+            <div id="detailTopBadges" style="display:flex;gap:8px;align-items:center;"></div>
+          </div>
+          <div id="detailContent"></div>
+        </section>
+
+        <!-- Updates Feed View -->
+        <section id="viewUpdates" class="single-view hidden">
+          <div class="section-head">
+            <div>
+              <h1>全局历史更新与价格变动日志</h1>
+              <span class="muted" id="updatesSummary">持续监测中</span>
+            </div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="updateSearchInput" class="input-clean" placeholder="搜索模组名或更新内容..." style="width:260px;" />
+              <label class="checkbox-label">
+                <input type="checkbox" id="updateOnlyOwned" />
+                <span>仅看我拥有的</span>
+              </label>
+            </div>
+          </div>
+          <div class="filter-chips" id="updateTypePills" style="margin-bottom:16px;">
+            <button class="f-chip active" data-type="All">全部动态</button>
+            <button class="f-chip" data-type="content_update">资源包更新</button>
+            <button class="f-chip" data-type="discount_start">开启打折</button>
+            <button class="f-chip" data-type="price_drop">价格下调</button>
+            <button class="f-chip" data-type="metadata_update">元数据更新</button>
+          </div>
+          <div id="updatesList" class="updates-list"></div>
+        </section>
+
+        <!-- Personal Profile & Minecraft Game Stats View -->
+        <section id="viewProfile" class="single-view hidden">
+          <div id="profileContent"></div>
+        </section>
+
+        <!-- Sync Schedule View -->
+        <section id="viewSync" class="single-view hidden">
+          <div class="sync-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>每日定时采集计划</h2>
+                <span class="badge badge-owned" id="nextSyncBadge">下次执行：-</span>
+              </div>
+              <p class="muted" style="margin-top:0;line-height:1.6;">
+                后台服务按本机时间每天固定在以下时间点自动抓取基岩版热销榜、最新目录与个人已购 Add-On 库（数据存储在本地 SQLite <code>data/marketplace.db</code>）。
+              </p>
+              <div class="schedule-slots" id="scheduleSlots"></div>
+              <div class="schedule-editor">
+                <input type="time" id="newTimeInput" class="input-clean" value="12:00" style="width:140px;" />
+                <button class="btn btn-secondary" onclick="addScheduleTime()">+ 添加时间点</button>
+                <button class="btn btn-emerald" onclick="saveScheduleTimes()">保存计划</button>
+                <button class="btn btn-ghost" onclick="resetDefaultSchedule()">恢复默认 (4/10/16/22点)</button>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head"><h2>立即手动采集</h2></div>
+              <p class="muted" style="margin-top:0;line-height:1.6;">
+                立即拉取全站热销 Top 150、Add-On 热销 Top 150、最新更新目录与个人已购库存。
+              </p>
+              <div class="schedule-editor">
+                <label for="pagesInput" class="muted">最新目录分页（每页 50 条）</label>
+                <input type="number" id="pagesInput" class="input-clean" min="1" max="50" value="10" style="width:96px;" />
+                <button class="btn btn-emerald" onclick="triggerManualSync()">立即执行采集</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" style="margin-top:18px;">
+            <div class="panel-head"><h2>采集运行历史</h2></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>开始时间</th>
+                    <th>触发方式</th>
+                    <th>状态</th>
+                    <th>扫描</th>
+                    <th>新增</th>
+                    <th>更新记录</th>
+                    <th>价格变动</th>
+                    <th>详情</th>
+                  </tr>
+                </thead>
+                <tbody id="syncRunsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Full-screen Image Lightbox -->
+  <div id="lightboxModal" class="modal hidden" onclick="closeLightbox()">
+    <img id="lightboxImg" class="lightbox-img" src="" alt="full preview" onclick="event.stopPropagation()" />
+    <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  </div>
+
+  <!-- Microsoft Device Code Login Modal -->
+  <div id="loginModal" class="modal hidden" onclick="if(event.target===this) closeLoginModal()">
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>登录微软账号（Xbox Live / PlayFab）</h2>
+          <div class="muted">微软官方设备码安全授权，令牌仅保存在本机 SQLite</div>
+        </div>
+        <button class="icon-close" onclick="closeLoginModal()">✕</button>
+      </div>
+      <div class="modal-body" id="loginModalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js?v=8"></script>
+</body>
+</html>
