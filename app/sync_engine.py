@@ -1,19 +1,27 @@
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List
 
 from .config import SYNC_MAX_PAGES
 from .db import (
+    catalog_items_needing_media,
     get_conn,
-    get_ms_account,
     get_setting,
     replace_owned_items,
-    save_ms_account,
     set_setting,
+    update_item_media,
     utc_now_iso,
 )
-from .playfab_client import MicrosoftPlayFabClient, PlayFabAuthError, parse_catalog_item
+from .playfab_client import MicrosoftPlayFabClient, PlayFabAuthError, extract_media_from_raw, parse_catalog_item
+from .popular_reference import get_missing_popular_ids
+from .sessions import get_account, update_account
+
+
+MARKETPLACE_FILTER = "contentType eq 'MarketplaceDurableCatalog_V1.2'"
+ADDON_FILTER = MARKETPLACE_FILTER + " and tags/any(t:t eq 'addon' or t eq 'tag.add_on')"
+CATALOG_WATERMARK = "catalog_changes_checked_through"
 
 
 def _is_token_expired(expires_at: str) -> bool:
@@ -30,12 +38,13 @@ def _is_token_expired(expires_at: str) -> bool:
 
 
 def upsert_item_and_diff(conn, parsed: Dict[str, Any], now: str) -> Dict[str, int]:
-    """Insert or update a catalog item, recording price_history and update_logs on any change."""
+    """Update catalog metadata and record changes to content or pricing."""
     stats = {"new": 0, "updated": 0, "price_changed": 0}
     existing = conn.execute("SELECT * FROM items WHERE id = ?", (parsed["id"],)).fetchone()
 
     tags_json = json.dumps(parsed["tags"], ensure_ascii=False)
     is_on_sale_int = 1 if parsed["is_on_sale"] else 0
+    changelog = (parsed.get("public_changelog") or "").strip()
 
     if not existing:
         conn.execute(
@@ -68,7 +77,7 @@ def upsert_item_and_diff(conn, parsed: Dict[str, Any], now: str) -> Dict[str, in
                 parsed["etag"],
                 parsed["content_hash"],
                 parsed["version_label"],
-                parsed.get("public_changelog", ""),
+                changelog,
                 parsed["raw_json"],
                 now,
                 now,
@@ -87,6 +96,20 @@ def upsert_item_and_diff(conn, parsed: Dict[str, Any], now: str) -> Dict[str, in
                 now,
             ),
         )
+        if changelog:
+            conn.execute(
+                """
+                INSERT INTO update_logs (
+                    item_id, item_title, change_type, summary, old_value, new_value,
+                    item_modified_date, detected_at
+                ) VALUES (?, ?, 'content_update', ?, '', ?, ?, ?)
+                """,
+                (
+                    parsed["id"], parsed["title"], changelog,
+                    f"v{parsed['version_label']}" if parsed["version_label"] else "",
+                    parsed["last_modified_date"], now,
+                ),
+            )
         stats["new"] = 1
         return stats
 
@@ -135,57 +158,58 @@ def upsert_item_and_diff(conn, parsed: Dict[str, Any], now: str) -> Dict[str, in
             }
         )
 
-    # 2. Detect content / version / LastModifiedDate updates
     old_hash = old["content_hash"] or ""
     new_hash = parsed["content_hash"] or ""
     old_ver = old["version_label"] or ""
     new_ver = parsed["version_label"] or ""
-    old_mod = old["last_modified_date"] or ""
-    new_mod = parsed["last_modified_date"] or ""
+    previous_changelog = old["public_changelog"] or ""
+    old_revision = f"hash:{old_hash} ver:{old_ver}"
+    new_revision = f"hash:{new_hash} ver:{new_ver}"
 
     if old_hash and new_hash and old_hash != new_hash:
-        ver_note = f"（版本 {old_ver or '未知'} → {new_ver or '新版'}）" if (old_ver != new_ver) else ""
         changes.append(
             {
                 "change_type": "content_update",
-                "summary": f"模组资源包已更新{ver_note}",
-                "old_value": f"hash:{old_hash} ver:{old_ver}",
-                "new_value": f"hash:{new_hash} ver:{new_ver}",
+                "summary": changelog if changelog != previous_changelog else "",
+                "old_value": old_revision,
+                "new_value": new_revision,
             }
         )
-    elif old_mod and new_mod and old_mod != new_mod:
-        changes.append(
-            {
-                "change_type": "metadata_update",
-                "summary": f"市场条目元数据更新（修改时间变更）",
-                "old_value": old_mod,
-                "new_value": new_mod,
-            }
-        )
-
-    # 3. Detect title or description update
-    if (old["title"] or "") != parsed["title"]:
-        changes.append(
-            {
-                "change_type": "metadata_update",
-                "summary": f"标题变更：{old['title']} → {parsed['title']}",
-                "old_value": old["title"] or "",
-                "new_value": parsed["title"],
-            }
-        )
-    elif (old["description"] or "") != parsed["description"] and not any(
-        c["change_type"] == "content_update" for c in changes
-    ):
-        changes.append(
-            {
-                "change_type": "metadata_update",
-                "summary": "商品简介说明已更新",
-                "old_value": (old["description"] or "")[:140],
-                "new_value": parsed["description"][:140],
-            }
-        )
+    elif old_revision == new_revision:
+        if changelog and changelog != previous_changelog:
+            # Authors sometimes publish a changelog after the content goes live.
+            conn.execute(
+                """
+                UPDATE update_logs SET summary = ? WHERE id = (
+                    SELECT id FROM update_logs
+                    WHERE item_id = ? AND change_type = 'content_update' AND new_value = ?
+                    ORDER BY id DESC LIMIT 1
+                ) AND summary = ''
+                """,
+                (changelog, parsed["id"], new_revision),
+            )
+        changelog = changelog or previous_changelog
 
     lowest_price = min(int(old["lowest_price"] or new_price), new_price) if new_price > 0 else int(old["lowest_price"] or 0)
+
+    raw_json = parsed["raw_json"]
+    # SearchItems can omit fields already fetched by GetItems.
+    if old["last_modified_date"] == parsed["last_modified_date"]:
+        raw = json.loads(raw_json)
+        try:
+            previous_raw = json.loads(old["raw_json"] or "{}")
+        except ValueError:
+            previous_raw = {}
+        if not isinstance(previous_raw, dict):
+            previous_raw = {}
+        previous_titles = previous_raw.get("Title")
+        current_titles = raw.get("Title")
+        if isinstance(previous_titles, dict) and isinstance(current_titles, dict):
+            raw["Title"] = previous_titles | current_titles
+        for field in ("StartDate", "Contents"):
+            if not raw.get(field) and previous_raw.get(field):
+                raw[field] = previous_raw[field]
+        raw_json = json.dumps(raw, ensure_ascii=False)
 
     conn.execute(
         """
@@ -217,8 +241,8 @@ def upsert_item_and_diff(conn, parsed: Dict[str, Any], now: str) -> Dict[str, in
             parsed["etag"],
             parsed["content_hash"],
             parsed["version_label"],
-            parsed.get("public_changelog", ""),
-            parsed["raw_json"],
+            changelog,
+            raw_json,
             now,
             parsed["id"],
         ),
@@ -254,8 +278,96 @@ class SyncService:
         self._lock = asyncio.Lock()
         self.is_syncing = False
 
-    async def ensure_valid_account(self) -> Dict[str, Any]:
-        acc = get_ms_account()
+    async def iter_catalog_pages(
+        self, master_token: str, filter_expr: str, order_by: str, max_pages: int | None = None,
+    ) -> AsyncIterator[List[Dict[str, Any]]]:
+        continuation = None
+        seen_tokens = set()
+        page = 0
+        while max_pages is None or page < max_pages:
+            items, continuation = await self.client.search_catalog_items(
+                master_token, count=50, continuation_token=continuation,
+                order_by=order_by, filter_expr=filter_expr, select="startDate",
+            )
+            if items:
+                yield items
+            if not continuation:
+                return
+            if not items or continuation in seen_tokens:
+                raise PlayFabAuthError("市场目录分页未能继续。")
+            seen_tokens.add(continuation)
+            page += 1
+            await asyncio.sleep(0.25)
+
+    async def iter_catalog_changes(
+        self, master_token: str, through: str,
+    ) -> AsyncIterator[List[Dict[str, Any]]]:
+        cutoff = datetime.fromisoformat(through)
+        previous = get_setting(CATALOG_WATERMARK)
+        start = datetime.fromisoformat(previous) - timedelta(hours=1) if previous else cutoff - timedelta(days=3)
+        while start < cutoff:
+            end = min(start + timedelta(days=7), cutoff)
+            lower = start.strftime("%Y-%m-%dT%H:%M:%SZ")
+            upper = end.strftime("%Y-%m-%dT%H:%M:%SZ")
+            for field in ("lastModifiedDate", "startDate"):
+                filter_expr = f"{MARKETPLACE_FILTER} and {field} ge {lower} and {field} lt {upper}"
+                async for items in self.iter_catalog_pages(master_token, filter_expr, f"{field} asc"):
+                    yield items
+            start = end
+
+    async def iter_catalog_scan(
+        self, master_token: str, through: str, max_pages: int,
+    ) -> AsyncIterator[List[Dict[str, Any]]]:
+        async for items in self.iter_catalog_changes(master_token, through):
+            yield items
+
+        # Refresh ratings for top products and preserve the requested recent scan depth.
+        sample_queries = [
+            (MARKETPLACE_FILTER, "rating/totalcount desc", 3),
+            (ADDON_FILTER, "rating/totalcount desc", 3),
+            (MARKETPLACE_FILTER, "lastModifiedDate desc", max_pages),
+            (ADDON_FILTER, "lastModifiedDate desc", max(3, max_pages // 2)),
+        ]
+        for filt, order_by, pages_limit in sample_queries:
+            async for items in self.iter_catalog_pages(master_token, filt, order_by, pages_limit):
+                yield items
+
+    async def import_popular_products(self, master_token: str) -> int:
+        missing = set(get_missing_popular_ids())
+        if not missing:
+            return 0
+        raw_items = await self.client.get_items_by_ids(master_token, sorted(missing))
+        now = utc_now_iso()
+        with get_conn() as conn:
+            return sum(
+                upsert_item_and_diff(conn, parse_catalog_item(raw), now)["new"]
+                for raw in raw_items
+                if raw.get("Id") in missing and raw.get("ContentType") == "MarketplaceDurableCatalog_V1.2"
+            )
+
+    async def refresh_catalog_media(self, master_token: str) -> int:
+        pending = catalog_items_needing_media()
+        updated = 0
+        for start in range(0, len(pending), 50):
+            batch = dict(pending[start:start + 50])
+            try:
+                raw_items = await self.client.get_items_by_ids(master_token, list(batch))
+            except Exception as exc:
+                logging.getLogger(__name__).warning("Catalog media fetch interrupted: %s", type(exc).__name__)
+                break
+            for raw in raw_items:
+                item_id = raw.get("Id")
+                if item_id not in batch:
+                    continue
+                thumbnail, screenshots, panorama = extract_media_from_raw(raw)
+                updated += update_item_media(
+                    item_id, screenshots, panorama, thumbnail, json.dumps(raw, ensure_ascii=False),
+                    catalog_revision=batch[item_id],
+                )
+        return updated
+
+    async def ensure_valid_account(self, session_id: str) -> Dict[str, Any]:
+        acc = get_account(session_id)
         if not acc or not acc.get("entity_token"):
             raise PlayFabAuthError("尚未登录微软账号，请先在右上角点击「登录微软账号」授权后同步真实市场与个人库。")
 
@@ -267,7 +379,8 @@ class SyncService:
             refreshed = await self.client.exchange_ms_to_playfab(
                 tok["access_token"], tok.get("refresh_token") or refresh
             )
-            save_ms_account(refreshed)
+            if refreshed["playfab_id"] != acc["playfab_id"] or not update_account(session_id, refreshed):
+                raise PlayFabAuthError("微软登录会话已过期，请重新登录微软账号。")
             return refreshed
         return acc
 
@@ -276,21 +389,71 @@ class SyncService:
             with get_conn() as conn:
                 conn.execute("DELETE FROM update_logs")
                 conn.execute("DELETE FROM price_history")
-                conn.execute("DELETE FROM owned_items")
                 conn.execute("DELETE FROM items")
             set_setting("demo_seeded", "0")
 
-    async def run_full_sync(self, max_pages: int = SYNC_MAX_PAGES, run_type: str = "manual") -> Dict[str, Any]:
-        if self._lock.locked():
-            return {"status": "already_running", "message": "已有采集任务正在运行中"}
+    async def sync_owned_inventory(self, master_token: str, account_key: str, now: str) -> Dict[str, int]:
+        stats = {"scanned": 0, "new_items": 0, "updates_detected": 0, "price_changes": 0}
+        raw_owned_shells = await self.client.get_owned_inventory(
+            master_token, account_key
+        )
+        shell_ids = [o["shell_id"] for o in raw_owned_shells if o.get("shell_id")]
 
+        resolved_owned_records: List[Dict[str, Any]] = []
+        if shell_ids:
+            shell_items = await self.client.get_items_by_ids(master_token, shell_ids, strict=True)
+            marketplace_fids: List[str] = []
+            for sh in shell_items:
+                if sh.get("ContentType") == "shell_MarketplaceDurableCatalog_V1.2":
+                    fid = sh.get("FriendlyId")
+                    if not fid:
+                        for alt in sh.get("AlternateIds") or []:
+                            if alt.get("Type") == "FriendlyId" and alt.get("Value"):
+                                fid = alt["Value"]
+                                break
+                    if fid:
+                        marketplace_fids.append(str(fid))
+
+            real_owned_items = await self.client.resolve_marketplace_items_by_friendly_ids(
+                master_token, marketplace_fids
+            )
+            with get_conn() as conn:
+                for raw in real_owned_items:
+                    parsed = parse_catalog_item(raw)
+                    res = upsert_item_and_diff(conn, parsed, now)
+                    stats["scanned"] += 1
+                    stats["new_items"] += res["new"]
+                    stats["updates_detected"] += res["updated"]
+                    stats["price_changes"] += res["price_changed"]
+                    resolved_owned_records.append(
+                        {
+                            "item_id": parsed["id"],
+                            "display_type": parsed["category"],
+                        }
+                    )
+
+        stats["owned_count"] = replace_owned_items(account_key, resolved_owned_records)
+        stats["shell_count"] = len(shell_ids)
+        return stats
+
+    async def refresh_owned_library(self, session_id: str) -> None:
         async with self._lock:
+            account = await self.ensure_valid_account(session_id)
+            account_key = account["playfab_id"]
+            master_token = await self.client.get_master_entity_token(account["entity_token"], account_key)
+            await self.sync_owned_inventory(master_token, account_key, utc_now_iso())
+
+    async def run_full_sync(self, session_id: str, max_pages: int = SYNC_MAX_PAGES, run_type: str = "manual") -> Dict[str, Any]:
+        async with self._lock:
+            account = get_account(session_id)
+            if not account:
+                return {"status": "error", "message": "微软登录会话已过期"}
             self.is_syncing = True
             started_at = utc_now_iso()
             with get_conn() as conn:
                 cur = conn.execute(
-                    "INSERT INTO sync_runs (run_type, status, started_at) VALUES (?, 'running', ?)",
-                    (run_type, started_at),
+                    "INSERT INTO sync_runs (run_type, status, started_at, account_key) VALUES (?, 'running', ?, ?)",
+                    (run_type, started_at, account["playfab_id"]),
                 )
                 run_id = cur.lastrowid
 
@@ -301,7 +464,7 @@ class SyncService:
             owned_count = 0
 
             try:
-                acc = await self.ensure_valid_account()
+                acc = await self.ensure_valid_account(session_id)
                 self._clear_demo_if_needed()
 
                 # Remove any non-Marketplace config entries from older runs
@@ -313,117 +476,33 @@ class SyncService:
                 )
                 now = utc_now_iso()
 
-                # 1. Sync user's owned inventory from master_player_account
-                raw_owned_shells = await self.client.get_owned_inventory(
-                    master_token, acc["playfab_id"]
-                )
-                shell_ids = [o["shell_id"] for o in raw_owned_shells if o.get("shell_id")]
+                inventory = await self.sync_owned_inventory(master_token, acc["playfab_id"], now)
+                scanned += inventory["scanned"]
+                new_items += inventory["new_items"]
+                updates_detected += inventory["updates_detected"]
+                price_changes += inventory["price_changes"]
+                owned_count = inventory["owned_count"]
 
-                resolved_owned_records: List[Dict[str, Any]] = []
-                if shell_ids:
-                    shell_items = await self.client.get_items_by_ids(master_token, shell_ids)
-                    marketplace_fids: List[str] = []
-                    for sh in shell_items:
-                        if sh.get("ContentType") == "shell_MarketplaceDurableCatalog_V1.2":
-                            fid = sh.get("FriendlyId")
-                            if not fid:
-                                for alt in sh.get("AlternateIds") or []:
-                                    if alt.get("Type") == "FriendlyId" and alt.get("Value"):
-                                        fid = alt["Value"]
-                                        break
-                            if fid:
-                                marketplace_fids.append(str(fid))
-
-                    real_owned_items = await self.client.resolve_marketplace_items_by_friendly_ids(
-                        master_token, marketplace_fids
-                    )
+                catalog_seen = set()
+                async for raw_items in self.iter_catalog_scan(master_token, started_at, max_pages):
                     with get_conn() as conn:
-                        for raw in real_owned_items:
-                            parsed = parse_catalog_item(raw)
-                            res = upsert_item_and_diff(conn, parsed, now)
+                        for raw in raw_items:
+                            if raw["Id"] in catalog_seen:
+                                continue
+                            res = upsert_item_and_diff(conn, parse_catalog_item(raw), now)
+                            catalog_seen.add(raw["Id"])
                             scanned += 1
                             new_items += res["new"]
                             updates_detected += res["updated"]
                             price_changes += res["price_changed"]
-                            if parsed.get("public_changelog") and res["new"] == 1:
-                                conn.execute(
-                                    """
-                                    INSERT INTO update_logs (
-                                        item_id, item_title, change_type, summary, old_value, new_value,
-                                        item_modified_date, detected_at
-                                    ) VALUES (?, ?, 'content_update', ?, '', ?, ?, ?)
-                                    """,
-                                    (
-                                        parsed["id"],
-                                        parsed["title"],
-                                        parsed["public_changelog"][:260],
-                                        f"v{parsed['version_label']}" if parsed["version_label"] else "",
-                                        parsed["last_modified_date"],
-                                        parsed["last_modified_date"] or now,
-                                    ),
-                                )
-                            resolved_owned_records.append(
-                                {
-                                    "item_id": parsed["id"],
-                                    "stack_id": "default",
-                                    "amount": 1,
-                                    "acquired_at": "",
-                                    "display_title": parsed["title"],
-                                    "display_type": parsed["category"],
-                                }
-                            )
+                set_setting(CATALOG_WATERMARK, started_at)
 
-                owned_count = replace_owned_items(resolved_owned_records)
-
-                # 2. Crawl recent MarketplaceDurableCatalog_V1.2 pages + Top Bestsellers (All & Add-Ons)
-                crawl_queries = [
-                    ("contentType eq 'MarketplaceDurableCatalog_V1.2'", "rating/totalcount desc", 3),
-                    ("contentType eq 'MarketplaceDurableCatalog_V1.2' and tags/any(t:t eq 'addon')", "rating/totalcount desc", 3),
-                    ("contentType eq 'MarketplaceDurableCatalog_V1.2'", "lastModifiedDate desc", max_pages),
-                    ("contentType eq 'MarketplaceDurableCatalog_V1.2' and tags/any(t:t eq 'addon')", "lastModifiedDate desc", max(3, max_pages // 2)),
-                ]
-                for filt, order_by, pages_limit in crawl_queries:
-                    continuation: Optional[str] = None
-                    for _ in range(pages_limit):
-                        raw_items, continuation = await self.client.search_catalog_items(
-                            master_token,
-                            count=50,
-                            continuation_token=continuation,
-                            order_by=order_by,
-                            filter_expr=filt,
-                        )
-                        if not raw_items:
-                            break
-                        with get_conn() as conn:
-                            for raw in raw_items:
-                                parsed = parse_catalog_item(raw)
-                                res = upsert_item_and_diff(conn, parsed, now)
-                                scanned += 1
-                                new_items += res["new"]
-                                updates_detected += res["updated"]
-                                price_changes += res["price_changed"]
-                                if parsed.get("public_changelog") and res["new"] == 1:
-                                    conn.execute(
-                                        """
-                                        INSERT INTO update_logs (
-                                            item_id, item_title, change_type, summary, old_value, new_value,
-                                            item_modified_date, detected_at
-                                        ) VALUES (?, ?, 'content_update', ?, '', ?, ?, ?)
-                                        """,
-                                        (
-                                            parsed["id"],
-                                            parsed["title"],
-                                            parsed["public_changelog"][:260],
-                                            f"v{parsed['version_label']}" if parsed["version_label"] else "",
-                                            parsed["last_modified_date"],
-                                            parsed["last_modified_date"] or now,
-                                        ),
-                                    )
-                        if not continuation:
-                            break
-                        await asyncio.sleep(0.25)
-
-                msg = f"同步完成：扫描 {scanned} 条真实市场目录，新增 {new_items}，更新记录 {updates_detected}，价格变动 {price_changes}，已关联个人已购商品 {owned_count} 项（含 {len(shell_ids)} 条账号权益）。"
+                try:
+                    new_items += await self.import_popular_products(master_token)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning("CHUNK Popular catalog enrichment failed: %s", type(exc).__name__)
+                media_count = await self.refresh_catalog_media(master_token)
+                msg = f"同步完成：扫描 {scanned} 条真实市场目录，新增 {new_items}，更新记录 {updates_detected}，价格变动 {price_changes}，补充 {media_count} 项预览资料，已关联个人已购商品 {owned_count} 项（含 {inventory['shell_count']} 条账号权益）。"
                 with get_conn() as conn:
                     conn.execute(
                         """
@@ -487,7 +566,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(1),
             "version_label": "1.4.2",
             "content_hash": "a1b2c3d4e5f60001",
-            "owned": True,
         },
         {
             "id": "demo-addon-better-on-bedrock",
@@ -509,7 +587,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(2),
             "version_label": "1.1.8",
             "content_hash": "a1b2c3d4e5f60002",
-            "owned": True,
         },
         {
             "id": "demo-addon-realismcraft",
@@ -531,7 +608,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(4),
             "version_label": "2.0.5",
             "content_hash": "a1b2c3d4e5f60003",
-            "owned": True,
         },
         {
             "id": "demo-addon-tinkers-construct",
@@ -553,7 +629,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(3),
             "version_label": "1.6.1",
             "content_hash": "a1b2c3d4e5f60004",
-            "owned": False,
         },
         {
             "id": "demo-addon-furniture-life",
@@ -575,7 +650,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(6),
             "version_label": "1.3.0",
             "content_hash": "a1b2c3d4e5f60005",
-            "owned": False,
         },
         {
             "id": "demo-addon-naturalist",
@@ -597,7 +671,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(5),
             "version_label": "2.1.3",
             "content_hash": "a1b2c3d4e5f60006",
-            "owned": True,
         },
         {
             "id": "demo-world-skyblock-infinite",
@@ -619,7 +692,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(8),
             "version_label": "1.2.0",
             "content_hash": "a1b2c3d4e5f60007",
-            "owned": False,
         },
         {
             "id": "demo-texture-faithless",
@@ -641,7 +713,6 @@ def seed_demo_data_if_empty() -> None:
             "last_modified_date": d(7),
             "version_label": "1.21.50",
             "content_hash": "a1b2c3d4e5f60008",
-            "owned": True,
         },
     ]
 
@@ -693,15 +764,6 @@ def seed_demo_data_if_empty() -> None:
                 "INSERT INTO price_history (item_id, price, original_price, discount_percent, recorded_at) VALUES (?, ?, ?, ?, ?)",
                 (it["id"], it["current_price"], it["original_price"], it["discount_percent"], d(1)),
             )
-
-            if it["owned"]:
-                conn.execute(
-                    """
-                    INSERT INTO owned_items (item_id, stack_id, amount, acquired_at, synced_at, display_title, display_type)
-                    VALUES (?, 'default', 1, ?, ?, ?, ?)
-                    """,
-                    (it["id"], d(35), now, it["title"], it["category"]),
-                )
 
         # Sample update changelog entries
         sample_updates = [

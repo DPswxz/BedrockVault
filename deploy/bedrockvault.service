@@ -1,0 +1,25 @@
+[Unit]
+Description=BedrockVault Minecraft Marketplace Tracker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=bedrockvault
+Group=bedrockvault
+WorkingDirectory=/opt/bedrockvault
+Environment=BMT_DB_PATH=/var/lib/bedrockvault/marketplace.db
+Environment=TZ=Asia/Shanghai
+Environment=BMT_SHARED_SITE=1
+ExecStart=/opt/bedrockvault/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8765 --root-path /bedrock
+Restart=on-failure
+RestartSec=5s
+StateDirectory=bedrockvault
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

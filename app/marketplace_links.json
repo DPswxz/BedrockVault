@@ -1,0 +1,274 @@
+{
+  "studios": {
+    "4KS Studios": "https://www.4ksstudios.com/",
+    "BLOCKLAB Studios": "https://www.weareblocklab.com/",
+    "Dodo Studios": "https://dodostudios.com/",
+    "Float Studios": "https://floatstudios.gg/",
+    "FoxyStar Studios": "https://foxystar.net/",
+    "Honeyfrost": "https://honeyfrost.net/",
+    "Lofi Girl": "https://mc.lofigirl.com/",
+    "Mythicus": "https://mythicus.games/",
+    "Mythicus Studios": "https://mythicus.games/",
+    "Oreville Studios": "https://orevillestudios.com/",
+    "Overtales Studio": "https://www.overtales-studio.com/",
+    "Pixell Studio": "https://www.pixellstudio.gg/",
+    "Podcrash": "https://www.podcrash.com/",
+    "Poggy": "https://poggy.org/",
+    "Red Eagle Studios": "https://www.redeaglestudios.org/",
+    "Spark Universe": "https://sparkuniverse.com/",
+    "Starfish Studios": "https://starfishstudios.com/",
+    "Wonder": "https://www.wonderstudios.co.uk/"
+  },
+  "products": {
+    "5f790e2c-51d8-4765-bfd0-ca52c1e0f05f": {
+      "title": "Biomes O' Plenty",
+      "kind": "faq",
+      "url": "https://www.4ksstudios.com/bop-faq"
+    },
+    "5e6039aa-a4a1-4508-880c-564129ce04bc": {
+      "title": "Better Structures 2.1 Add-On",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/blocklab-studios/better-structures/"
+    },
+    "0e4331c8-371c-4df0-8a5f-d4e63ba98af8": {
+      "title": "Secret Doors Add-On",
+      "kind": "guide",
+      "url": "https://dodostudios.com/marketplace/secret-doors-add-on/"
+    },
+    "f9874a0d-420f-4710-b505-d61599b17e1e": {
+      "title": "Traders++ Add-On",
+      "kind": "faq",
+      "url": "https://dodostudios.com/marketplace/traders-add-on/"
+    },
+    "cb53a8cb-e153-44e9-93a2-dcd0cb8ee267": {
+      "title": "More Diamonds! Add-On",
+      "kind": "faq",
+      "url": "https://dodostudios.com/marketplace/more-diamonds-add-on/"
+    },
+    "b72d5e11-09a6-4f55-9bdd-fae5388e1866": {
+      "title": "Forest Craft Add-On 4.0",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/float-studios/forest-craft/"
+    },
+    "6c3a6979-dc77-41c6-b19e-0071dabedf71": {
+      "title": "Better on Bedrock v1.2.2",
+      "kind": "wiki",
+      "url": "https://wiki.foxystar.net/docs/maps/better-on-bedrock/"
+    },
+    "b022a0bc-01f1-44a1-aec3-2fa0b5f9d8fc": {
+      "title": "Luminous Dreams v1.1.1",
+      "kind": "wiki",
+      "url": "https://wiki.foxystar.net/docs/maps/luminous-dreams/"
+    },
+    "062d87b7-819a-437d-9493-2a6603449220": {
+      "title": "RLCraft Bedrock Edition 1.3",
+      "kind": "community_wiki",
+      "url": "https://chatter-dawn-4a0.notion.site/2edb0fe707f480ba868bdc1c269a69bc?v=2edb0fe707f481dcbc4d000ca3bec1cc"
+    },
+    "9afc43e7-dc2c-44c0-a3b8-7107fa9da196": {
+      "title": "Mowzie's Mobs Add-On 1.2",
+      "kind": "community_guide",
+      "url": "https://dwarvenwiki.thehope.family/pack/mowzies-mobs/guides/sculptors-trial"
+    },
+    "68a766ae-a2c2-4989-89c7-44df6d2bc52e": {
+      "title": "Creepy Plushies Add-On 2.0",
+      "kind": "wiki",
+      "url": "https://mc.lofigirl.com/wiki/creepy-plushies"
+    },
+    "e71feee9-5fab-4eb5-ab05-c72dcef9e73b": {
+      "title": "Civilizations Add-On",
+      "kind": "wiki",
+      "url": "https://mythicustudios.notion.site/Civilizations-Add-On-Wiki-40ffd802722f81319ed4c5c6b054fcb3?pvs=21"
+    },
+    "a1da6f9b-d454-48cf-b0eb-d140020602d9": {
+      "title": "HORROR SURVIVAL Add-On 3.0.1",
+      "kind": "wiki",
+      "url": "https://mythicustudios.notion.site/Horror-Survival-Add-On-Wiki-5f46bca4fea3412a8956252ae412419a"
+    },
+    "f5bdb521-807e-4280-9335-0cbded4a7276": {
+      "title": "PARASITE OUTBREAK Add-On 2.0",
+      "kind": "wiki",
+      "url": "https://mythicustudios.notion.site/Parasite-Outbreak-Add-On-Wiki-65f3c152468f413ebf8f87fd431acbc3"
+    },
+    "0096ef77-80f6-431a-b421-25d79ff02c44": {
+      "title": "The Bloop Add-On",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/mythicus/the-bloop/"
+    },
+    "a7148c9c-baa9-44e0-a4d2-7dbefa7de079": {
+      "title": "The One Who Watches Add-On 1.0.1",
+      "kind": "wiki",
+      "url": "https://mythicustudios.notion.site/The-One-Who-Watches-Add-On-Wiki-40ffd802722f819b8f78c86ec869dcd7"
+    },
+    "183d354e-6958-47f6-86eb-1180eca54499": {
+      "title": "Weapons + Tools Add-On",
+      "kind": "wiki",
+      "url": "https://mythicustudios.notion.site/Weapons-Tools-Add-On-Wiki-111fd802722f80608d9bee543502a2ef"
+    },
+    "61c7a786-d7ad-49e0-a710-817121cd9795": {
+      "title": "Actions & Stuff 1.13",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/actions-and-stuff"
+    },
+    "c627051d-d062-4322-a533-a7b52238500d": {
+      "title": "Actions & Stuff: Flat Textures",
+      "kind": "guide",
+      "url": "https://orevillestudios.com/actions-&-stuff/flat-textures"
+    },
+    "903a4949-71d7-4b8a-bf63-7f38d06e710f": {
+      "title": "Health Bars 1.1 Add-On",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/health-bars"
+    },
+    "2249c366-c812-4fe5-a6ec-abe9d6bea6bc": {
+      "title": "Realistic Biomes 1.3 Add-On",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/realistic-biomes"
+    },
+    "5877952a-9539-449b-881e-b2962d619363": {
+      "title": "Time Capsule Add-On",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/time-capsule"
+    },
+    "70fa3c6f-5515-4ba2-992d-4c5ab5fd3e3f": {
+      "title": "Vibrant Memories Add-On",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/vibrant-memories"
+    },
+    "9c7f8e8c-26e5-406a-b5d6-ac128d5678ac": {
+      "title": "Villager News 1.0.1 Add-On",
+      "kind": "guide",
+      "url": "https://orevillestudios.com/villager-news"
+    },
+    "c71645fb-e3ed-4777-a475-1545adb15b54": {
+      "title": "World Builder 1.6.1 Add-On",
+      "kind": "guide",
+      "url": "https://guides.orevillestudios.com/world-builder"
+    },
+    "9bb008d9-cddb-4ee0-9c35-620153602690": {
+      "title": "Over Mob Add-On",
+      "kind": "guide",
+      "url": "https://www.minecraft.net/en-us/article/lets-play-over-mob"
+    },
+    "e29104d2-1d25-4ece-8d8b-9507ca78c32f": {
+      "title": "Furniture Life Add-On v2.0",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/pixelheads/furniture-life/"
+    },
+    "548b99ff-688e-4689-a0fd-354f4e32e698": {
+      "title": "Weapons & Armors Add-on",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/pixell-studio/weapons-and-armors/"
+    },
+    "45896955-93d5-4de6-b13d-5838107a9534": {
+      "title": "BRIDGES",
+      "kind": "wiki",
+      "url": "https://podcrash.wiki/Bridges"
+    },
+    "7d74d670-9990-469d-ac3c-972423429fd7": {
+      "title": "Farming",
+      "kind": "wiki",
+      "url": "https://podcrash.wiki/Farming"
+    },
+    "5f9e3b40-97a4-463c-9d2e-4f0d0286cde8": {
+      "title": "GARDENING",
+      "kind": "wiki",
+      "url": "https://podcrash.wiki/Gardening"
+    },
+    "76427135-f29f-4d2b-8d97-4b66258a7e13": {
+      "title": "RPG Skills",
+      "kind": "wiki",
+      "url": "https://podcrash.wiki/RPG_Skills"
+    },
+    "9dcd77fe-f2a9-4908-aae3-6b39fde9c811": {
+      "title": "TRAINS",
+      "kind": "wiki",
+      "url": "https://podcrash.wiki/Trains"
+    },
+    "338de759-0783-47a3-b926-bc7f0bd7837d": {
+      "title": "COMBINE ORES: Weapons + Tools V4.3 Add-On",
+      "kind": "wiki",
+      "url": "https://wiki.redeaglestudios.org/combine-ores/"
+    },
+    "9148398a-a6e8-41c8-ad8d-5126c4d4ef78": {
+      "title": "Furniture",
+      "kind": "wiki",
+      "url": "https://wiki.redeaglestudios.org/furniture/"
+    },
+    "08a243e0-77d8-40ed-adf0-f540b64507f7": {
+      "title": "Crops & Farms 1.5",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/some-game-studio/crops-and-farms/"
+    },
+    "069b2db5-5164-48ba-afb2-e95d81aa763f": {
+      "title": "A Minecraft Movie DLC",
+      "kind": "community_wiki",
+      "url": "https://minecraft.wiki/w/Movie:A_Minecraft_Movie_DLC"
+    },
+    "6ac55b36-b539-4f49-a0ee-89cc2c60cfb7": {
+      "title": "A Minecraft Movie: Add-On",
+      "kind": "community_wiki",
+      "url": "https://minecraft.wiki/w/Movie:A_Minecraft_Movie:_Add-on"
+    },
+    "7cd8bbb7-1938-446b-930d-d572b293a935": {
+      "title": "Aether Legends",
+      "kind": "wiki",
+      "url": "https://aetherlegends.gg/wiki"
+    },
+    "5eddc134-bdf3-4a84-b7c5-ee0504402be9": {
+      "title": "RealismCraft 2.6",
+      "kind": "wiki",
+      "url": "https://realismcraft.com/"
+    },
+    "c1c33c20-774d-467e-ac3d-b14b1bccb1a8": {
+      "title": "SpongeBob SquarePants",
+      "kind": "community_wiki",
+      "url": "https://minecraft.wiki/w/SpongeBob_SquarePants"
+    },
+    "5f7fe5e8-100a-4b60-b8b3-c8c30de46a91": {
+      "title": "SpongeBob SquarePants Add-On",
+      "kind": "community_wiki",
+      "url": "https://minecraft.wiki/w/SpongeBob_SquarePants_Add-On"
+    },
+    "62742ae5-5a69-4fa2-97b4-1208c812308a": {
+      "title": "Another Furniture Add-On",
+      "kind": "wiki",
+      "url": "https://starfishstudios.notion.site/Another-Furniture-Add-On-Wiki-1dfa9a61c3f1800688f7f832b6aeeb38"
+    },
+    "6f8dd993-295b-4697-a309-1ff33b611b6d": {
+      "title": "CRAFTYMON 1.1 Add-On",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/starfish-studios/craftymon/"
+    },
+    "7cb1d924-4a39-452d-88bc-daa5f8843f54": {
+      "title": "Naturalist Add-On 26.2",
+      "kind": "wiki",
+      "url": "https://starfishstudios.notion.site/Naturalist-Add-On-Wiki-1a7a9a61c3f1800c8e32e893d6e7f430"
+    },
+    "6adb030e-d926-4588-b590-0370beb2dabb": {
+      "title": "Prizma Visuals 2.2",
+      "kind": "faq",
+      "url": "https://www.prizma-visuals.com/"
+    },
+    "b34587c5-e453-4fad-b2d5-95629f2ce0af": {
+      "title": "Slice of Life Add-On",
+      "kind": "wiki",
+      "url": "https://starfishstudios.notion.site/Slice-of-Life-Add-On-Wiki-245a9a61c3f180eea7e4f5acff6f93be"
+    },
+    "22bf271f-5626-4752-bbe1-b9b77b80da30": {
+      "title": "黑暗奇幻视觉 2.1",
+      "kind": "wiki",
+      "url": "https://starfishstudios.notion.site/Dark-Fantasy-Visuals-Resource-Pack-29ca9a61c3f18089809cc8e8c3da7188"
+    },
+    "624fa288-4ffe-453e-92e9-9e53893870ca": {
+      "title": "Advanced Machines Add-On",
+      "kind": "wiki",
+      "url": "https://www.advancedmachines.uk/"
+    },
+    "5e599e02-7dae-4f1e-bf90-8371dcf6f4d6": {
+      "title": "Extreme Horror Add-On",
+      "kind": "community_guide",
+      "url": "https://mcpewiki.com/addons/wonder/extreme-horror/"
+    }
+  }
+}

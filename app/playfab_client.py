@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -41,11 +42,20 @@ def classify_category(raw: Dict[str, Any]) -> str:
         return "Add-On"
     if "mashup" in tags or "tag.mashup" in tags or "mash-up" in title:
         return "Mash-Up"
+
+    is_world = "worldtemplate" in pack_types or any(
+        tag in tags for tag in ("worldtemplate", "world_template", "tag.world", "world")
+    )
+    # A resource-pack listing can contain a bundled skin pack.
+    if "texturepack" in tags or "tag.texture_pack" in tags or (
+        "resourcepack" in tags and "skinpack" not in tags and "behaviorpack" not in pack_types and not is_world
+    ):
+        return "Texture Pack"
     if "skinpack" in tags or "tag.skin_pack" in tags or "skin" in pack_types or "skinpack" in pack_types:
         return "Skin Pack"
-    if "texturepack" in tags or "tag.texture_pack" in tags or ("resourcepack" in pack_types and "behaviorpack" not in pack_types and "worldtemplate" not in pack_types):
+    if "resourcepack" in pack_types and "behaviorpack" not in pack_types and not is_world:
         return "Texture Pack"
-    if "worldtemplate" in pack_types or "world_template" in tags or "tag.world" in tags or "world" in tags:
+    if is_world:
         return "World"
     if "behaviorpack" in pack_types:
         return "Add-On"
@@ -54,6 +64,69 @@ def classify_category(raw: Dict[str, Any]) -> str:
     if "texture" in title:
         return "Texture Pack"
     return "Other"
+
+
+ADDON_RESOURCE_FEATURE = re.compile(
+    r"\b(?:player|mob|entity|combat|movement|attack|first[- ]person|third[- ]person) animations?\b"
+    r"|\banimations? (?:for|of) (?:the )?(?:players?|mobs?|entities)\b"
+    r"|\b(?:is|adds?|includes?|provides?) (?:an? )?(?:animation|shader) packs?\b"
+    r"|\b(?:dynamic|realistic(?:[- ]style)?|realism[- ]style|real|lifelike|colou?red|colou?rful|volumetric|"
+    r"moody|custom|enhanced|real[- ]time|soft) "
+    r"(?:lighting|lights?|shading|shadows?|reflections?)\b"
+    r"|\b(?:god[- ]rays?|sun[- ]rays?|ambient occlusion|(?:volumetric|3d|biome[- ]specific) fog|"
+    r"ray[- ]traced (?:lighting|reflections|shadows)|reflective water|water reflections|realistic water|"
+    r"waving (?:leaves|foliage|grass)|(?:dynamic|automated) (?:weather|seasons)|"
+    r"(?:new|custom) (?:sound effects|particles)|sound effects packs?)\b"
+    r"|^\s*[+•-]\s*soundtrack\s*$"
+    r"|(?:玩家|生物|实体|战斗|攻击|第一人称|第三人称)(?:动作|动画)"
+    r"|(?:动作|动画|光影)包|(?:动态|彩色|体积|实时|真实|自定义|柔和)(?:照明|灯光|光照|阴影|光影)"
+    r"|体积光|体积雾|神光线|环境光遮蔽|实时反射|水面倒影|动态(?:天气|季节)|(?:新增|自定义)(?:音效|粒子)",
+    re.IGNORECASE,
+)
+COMPATIBILITY_NOTE = re.compile(
+    r"(?:\b(?:compatible with|compatibility (?:with|for)|works with|use with|designed for|supports?|"
+    r"requires?|without|does not include|doesn't include|not (?:an?|included)|no)\b|"
+    r"兼容|支持|需要|可配合|不包含|未包含|没有)",
+    re.IGNORECASE,
+)
+EXCLUDED_FEATURE = re.compile(r"\bnot included\b|未包含|不包含|不附带", re.IGNORECASE)
+FEATURE_LINE = re.compile(r"[.!?;。！？；\r\n]+")
+VERIFIED_VISUAL_PRESETS = {
+    # Luminora. The creator identifies it as a Vibrant Visuals preset in the demo title.
+    # https://www.bilibili.com/video/BV1hzM26rEU9/
+    "6fd86138-4c5a-4510-9aa5-549fe912484b",
+}
+
+
+def matches_addon_chart(category: str, raw_json: str) -> bool:
+    """Keep add-ons and resource packs with features beyond replacement textures."""
+    try:
+        raw = json.loads(raw_json or "{}")
+    except ValueError:
+        return category == "Add-On"
+    if not isinstance(raw, dict):
+        return category == "Add-On"
+
+    tags = {str(tag).lower() for tag in (raw.get("Tags") or [])}
+    packs = (raw.get("DisplayProperties") or {}).get("packIdentity") or []
+    has_behavior = any(isinstance(pack, dict) and str(pack.get("type")).lower() == "behaviorpack" for pack in packs)
+    if has_behavior or tags & {"category.audio", "tag.category.audio"}:
+        return True
+    if category == "Add-On" and ("resourcepack" not in tags or tags & {"addon", "tag.add_on"}):
+        return True
+    if category == "Texture Pack" and raw.get("Id") in VERIFIED_VISUAL_PRESETS:
+        return True
+
+    description = raw.get("Description")
+    texts = description.values() if isinstance(description, dict) else (description,)
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        for line in FEATURE_LINE.split(text):
+            features = COMPATIBILITY_NOTE.split(line, maxsplit=1)[0]
+            if not EXCLUDED_FEATURE.search(line) and ADDON_RESOURCE_FEATURE.search(features):
+                return True
+    return False
 
 
 def extract_media_from_raw(raw: Dict[str, Any]) -> Tuple[str, List[str], str]:
@@ -164,8 +237,6 @@ def parse_catalog_item(raw: Dict[str, Any]) -> Dict[str, Any]:
     version_label = ""
     if pack_identity and isinstance(pack_identity[0], dict):
         version_label = str(pack_identity[0].get("version") or "")
-    if not version_label and contents and isinstance(contents[0], dict):
-        version_label = str(contents[0].get("MinClientVersion") or "")
 
     public_changelog = _pick_localized(dp.get("publicChangelog"), "").strip()
 
@@ -397,6 +468,7 @@ class MicrosoftPlayFabClient:
         continuation_token: Optional[str] = None,
         order_by: str = "lastModifiedDate desc",
         filter_expr: Optional[str] = "contentType eq 'MarketplaceDurableCatalog_V1.2'",
+        select: Optional[str] = None,
     ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
         payload: Dict[str, Any] = {
             "Count": min(max(count, 1), 50),
@@ -406,6 +478,8 @@ class MicrosoftPlayFabClient:
             payload["ContinuationToken"] = continuation_token
         if filter_expr:
             payload["Filter"] = filter_expr
+        if select:
+            payload["Select"] = select
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.post(
@@ -422,7 +496,7 @@ class MicrosoftPlayFabClient:
             d = data["data"]
             return d.get("Items") or [], d.get("ContinuationToken")
 
-    async def get_items_by_ids(self, master_entity_token: str, ids: List[str]) -> List[Dict[str, Any]]:
+    async def get_items_by_ids(self, master_entity_token: str, ids: List[str], *, strict: bool = False) -> List[Dict[str, Any]]:
         if not ids:
             return []
         results: List[Dict[str, Any]] = []
@@ -439,6 +513,8 @@ class MicrosoftPlayFabClient:
                 )
                 if resp.status_code == 200:
                     results.extend(resp.json().get("data", {}).get("Items") or [])
+                elif strict:
+                    raise PlayFabAuthError(f"读取库存商品详情失败 ({resp.status_code})")
         return results
 
     async def resolve_marketplace_items_by_friendly_ids(
@@ -463,9 +539,10 @@ class MicrosoftPlayFabClient:
                         "X-EntityToken": master_entity_token,
                     },
                 )
-                if resp.status_code == 200:
-                    for item in resp.json().get("data", {}).get("Items") or []:
-                        resolved[str(item.get("Id", ""))] = item
+                if resp.status_code != 200:
+                    raise PlayFabAuthError(f"读取已购商品目录失败 ({resp.status_code})")
+                for item in resp.json()["data"].get("Items") or []:
+                    resolved[str(item.get("Id", ""))] = item
         return list(resolved.values())
 
     async def get_owned_inventory(
@@ -509,6 +586,8 @@ class MicrosoftPlayFabClient:
                 continuation = d.get("ContinuationToken")
                 if not continuation:
                     break
+        if continuation:
+            raise PlayFabAuthError("库存项目超过本轮可读取范围。")
         return owned
 
     async def fetch_xbox_profile_and_stats(

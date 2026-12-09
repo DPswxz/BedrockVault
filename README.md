@@ -52,6 +52,19 @@ pkill -f "python.*run.py"
 
 ---
 
+## 用 Docker Desktop 运行现有的 Mac mini 部署
+
+本机 Docker Desktop 使用 Apple Virtualization Framework 和 VirtioFS。启动脚本把 MX500 上的 `BedrockVault/BedrockVaultData.sparsebundle` 挂载到 `/Volumes/BedrockVaultData`，容器使用其 `data/marketplace.db`。直接在 ExFAT 目录上运行容器时，并发写入测试无法通过。
+
+```bash
+export PATH="$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+export BMT_CONTAINER_USER="$(id -u):$(id -g)"
+docker --context desktop-linux compose up -d --build
+docker --context desktop-linux compose ps
+```
+
+容器发布到本机的 `127.0.0.1:8765`，公网转发使用这个端口。Mac 用户登录且 MX500 接好后，LaunchAgent 会挂载映像、启动 Docker Desktop 和容器。部署目录更新代码后，通过 `docker --context desktop-linux compose up -d --build` 重建并应用。
+
 ## 在 Windows 上运行
 
 双击运行 `start_windows.bat`，或在 PowerShell 中执行：
