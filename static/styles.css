@@ -368,17 +368,6 @@ body.sidebar-collapsed .sidebar-toggle-btn {
   margin-inline-start: auto;
 }
 
-.result-badge {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  padding: 4px 6px;
-  background: #141720;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  white-space: nowrap;
-}
-.result-badge:empty { visibility: hidden; }
-
 .select-clean, .input-clean {
   background: #141720;
   border: 1px solid var(--border);
@@ -399,6 +388,7 @@ body.sidebar-collapsed .sidebar-toggle-btn {
 }
 
 @container main-column (max-width: 1030px) {
+  .catalog-filters { flex-wrap: wrap; justify-content: flex-end; }
   .catalog-options-toggle { display: inline-flex; }
   .catalog-options-toggle[aria-expanded="false"] + .catalog-options { display: none; }
   .catalog-options {
@@ -807,7 +797,7 @@ body.sidebar-collapsed .sidebar-toggle-btn {
   z-index: 3;
 }
 
-/* Crisp Minecoin dark badge bottom-right (1690 [M]) */
+/* Price badge in the lower right corner of a product card. */
 .chunk-price-pill {
   position: absolute;
   right: 10px;
@@ -826,17 +816,13 @@ body.sidebar-collapsed .sidebar-toggle-btn {
   font-weight: 800;
 }
 
-.mc-coin-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  background: #e2b857;
-  color: #1c1404;
-  font-size: 0.72rem;
-  font-weight: 900;
+/* Mojang Bedrock Samples resource_pack/textures/ui/MCoin.png. */
+.chunk-price-pill .mc-coin-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 /* Hover-only screenshot switcher strip (compact like chunk.gg) */

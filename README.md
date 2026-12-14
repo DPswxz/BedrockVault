@@ -52,18 +52,17 @@ pkill -f "python.*run.py"
 
 ---
 
-## 用 Docker Desktop 运行现有的 Mac mini 部署
+## 在 Mac mini 上运行公网部署
 
-本机 Docker Desktop 使用 Apple Virtualization Framework 和 VirtioFS。启动脚本把 MX500 上的 `BedrockVault/BedrockVaultData.sparsebundle` 挂载到 `/Volumes/BedrockVaultData`，容器使用其 `data/marketplace.db`。直接在 ExFAT 目录上运行容器时，并发写入测试无法通过。
+Mac mini 用本机 Python 虚拟环境运行 BedrockVault。SQLite 数据库是 `/Volumes/MX500/BedrockVault/data/marketplace.db`，封面缓存位于同一目录下的 `covers`。公网转发连接本机的 `127.0.0.1:8765`。
+
+启动脚本 `deploy/start-native-mac.sh` 检查 MX500 已挂载，再从 `~/Library/Application Support/BedrockVault/site` 启动服务。Mac 用户登录后，`com.dpswxz.bedrockvault.backend` 会自动运行。更新部署目录及依赖后，可重启该服务。
 
 ```bash
-export PATH="$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
-export BMT_CONTAINER_USER="$(id -u):$(id -g)"
-docker --context desktop-linux compose up -d --build
-docker --context desktop-linux compose ps
+launchctl kickstart -k "gui/$(id -u)/com.dpswxz.bedrockvault.backend"
 ```
 
-容器发布到本机的 `127.0.0.1:8765`，公网转发使用这个端口。Mac 用户登录且 MX500 接好后，LaunchAgent 会挂载映像、启动 Docker Desktop 和容器。部署目录更新代码后，通过 `docker --context desktop-linux compose up -d --build` 重建并应用。
+公网转发由独立的 `com.dpswxz.bedrockvault.relay` 管理。将 `deploy/relay-connect-mac.sh` 安装到 `~/Library/Application Support/BedrockVault/relay-connect.sh` 并赋予执行权限。SSH 参数使用 `-o` 和 `ProxyCommand="$HOME/Library/Application Support/BedrockVault/relay-connect.sh" %h %p`，设置 `ConnectTimeout=15`。这台 Mac mini 优先使用有线网卡 en0 建立转发，连接失败时尝试 Wi-Fi en1。其他应用仍使用原来的网络配置。
 
 ## 在 Windows 上运行
 

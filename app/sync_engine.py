@@ -4,6 +4,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Dict, List
 
+import httpx
+
 from .config import SYNC_MAX_PAGES
 from .db import (
     catalog_items_needing_media,
@@ -22,6 +24,7 @@ from .sessions import get_account, update_account
 MARKETPLACE_FILTER = "contentType eq 'MarketplaceDurableCatalog_V1.2'"
 ADDON_FILTER = MARKETPLACE_FILTER + " and tags/any(t:t eq 'addon' or t eq 'tag.add_on')"
 CATALOG_WATERMARK = "catalog_changes_checked_through"
+NETWORK_SYNC_ERROR = "上游网络请求失败"
 
 
 def _is_token_expired(expires_at: str) -> bool:
@@ -448,7 +451,6 @@ class SyncService:
             account = get_account(session_id)
             if not account:
                 return {"status": "error", "message": "微软登录会话已过期"}
-            self.is_syncing = True
             started_at = utc_now_iso()
             with get_conn() as conn:
                 cur = conn.execute(
@@ -456,6 +458,7 @@ class SyncService:
                     (run_type, started_at, account["playfab_id"]),
                 )
                 run_id = cur.lastrowid
+            self.is_syncing = True
 
             scanned = 0
             new_items = 0
@@ -524,6 +527,8 @@ class SyncService:
                 }
             except Exception as e:
                 err_msg = str(e)
+                if isinstance(e, httpx.TransportError):
+                    err_msg = f"{NETWORK_SYNC_ERROR} ({type(e).__name__}): {err_msg}"
                 with get_conn() as conn:
                     conn.execute(
                         "UPDATE sync_runs SET status = 'error', message = ?, finished_at = ? WHERE id = ?",

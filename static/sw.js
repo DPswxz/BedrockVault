@@ -1,5 +1,6 @@
 const ROOT = new URL(self.registration.scope);
 const SHELL = new URL("static/index.html", ROOT).href;
+const MINECOIN = new URL("static/minecoin.png", ROOT);
 const SHELL_CACHE = "bedrockvault-shell-v1";
 const IMAGE_CACHE = "bedrockvault-artwork-v1";
 const MARKETPLACE_CDN = /^(?:content[12]\.prod\.catalog\.playfab\.com|xforgeassets\d+\.xboxlive\.com)$/;
@@ -20,6 +21,7 @@ async function refreshShell() {
       const assets = [...html.matchAll(/\b(?:src|href)="(static\/(?:app\.js|styles\.css)\?v=\d+)"/g)]
         .map(match => new Request(new URL(match[1], ROOT), { credentials: "omit" }));
       if (assets.length !== 2) throw new Error("App assets unavailable");
+      assets.push(new Request(MINECOIN, { credentials: "omit" }));
       const cache = await caches.open(SHELL_CACHE);
       const missing = (await Promise.all(assets.map(async asset => await cache.match(asset) ? null : asset))).filter(Boolean);
       if (missing.length) await cache.addAll(missing);
@@ -125,8 +127,8 @@ self.addEventListener("fetch", event => {
       .then(saved => saved || fetch(request)).catch(() => fetch(request)));
   } else if (request.destination === "image" && (localCover(url) || remoteArtwork(url))) {
     event.respondWith(serveArtwork(event, url).catch(() => fetch(request)));
-  } else if (url.origin === ROOT.origin && ["static/app.js", "static/styles.css"]
-    .some(asset => url.pathname === new URL(asset, ROOT).pathname)) {
+  } else if (url.origin === ROOT.origin && (url.pathname === MINECOIN.pathname ||
+    ["static/app.js", "static/styles.css"].some(asset => url.pathname === new URL(asset, ROOT).pathname))) {
     event.respondWith(caches.open(SHELL_CACHE).then(cache => cache.match(request))
       .then(saved => saved || fetch(request)).catch(() => fetch(request)));
   }

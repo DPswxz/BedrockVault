@@ -17,7 +17,7 @@ const DEFAULT_ROUTE = {
   itemTitle: "",
   category: "Add-On",
   onlyPaid: true,
-  onlyUnowned: false,
+  ownership: "",
   sort: "popular_desc",
   viewMode: "grid",
   page: 1,
@@ -39,6 +39,7 @@ const PROFILE_STORAGE = "bv_profile_snapshot_v1";
 let profileView = { revision: "" };
 let statusRequest = 0;
 let statusCheck;
+let statusDisconnected = false;
 let itemsController = null;
 let catalogRequest = 0;
 let detailRequest = 0;
@@ -241,7 +242,7 @@ function cacheFields(data, fields) {
 function marketCacheProjection(path, data) {
   if (path === "api/items") {
     return {
-      ...cacheFields(data, "total page page_size creator_website_url chunk_synced_at"),
+      ...cacheFields(data, "total page page_size creator_group_name creator_website_url chunk_synced_at"),
       items: data.items.map(item => cacheFields(item, CARD_CACHE_FIELDS)),
     };
   }
@@ -249,9 +250,9 @@ function marketCacheProjection(path, data) {
     return { updates: data.updates.map(update => cacheFields(update, UPDATE_CACHE_FIELDS)) };
   }
   if (path === "api/creators") {
-    return { creators: data.creators.map(creator => cacheFields(creator, "creator_name item_count average_rating website_url")) };
+    return { creators: data.creators.map(creator => cacheFields(creator, "creator_name aliases item_count average_rating website_url")) };
   }
-  const detail = cacheFields(data, `${CARD_CACHE_FIELDS} creator_website_url description version_label public_changelog panorama_url min_client_version lowest_price`);
+  const detail = cacheFields(data, `${CARD_CACHE_FIELDS} creator_group_name creator_website_url description version_label public_changelog panorama_url min_client_version lowest_price`);
   detail.documentation_link = data.documentation_link ? cacheFields(data.documentation_link, "kind url") : null;
   detail.rating_breakdown = Object.fromEntries(Object.entries(data.rating_breakdown || {})
     .map(([star, rating]) => [star, cacheFields(rating, "percent")]));
@@ -357,9 +358,17 @@ window.toggleOnlyPaid = function () {
   loadItems();
 };
 
-window.toggleOnlyUnowned = function () {
-  state.onlyUnowned = !state.onlyUnowned;
-  updatePressedState(document.getElementById("btnOnlyUnowned"), state.onlyUnowned);
+function updateOwnershipFilters() {
+  for (const [value, id] of [["owned", "btnOnlyOwned"], ["unowned", "btnOnlyUnowned"]]) {
+    const button = document.getElementById(id);
+    button.classList.toggle("hidden", state.tab === "owned");
+    updatePressedState(button, state.ownership === value);
+  }
+}
+
+window.toggleOwnership = function (value) {
+  state.ownership = state.ownership === value ? "" : value;
+  updateOwnershipFilters();
   state.page = 1;
   savePageState();
   loadItems();
@@ -384,11 +393,11 @@ function tabRoute(route, tab) {
     bestsellers: { sort: "popular_desc", onlyPaid: true },
     recent: { sort: "recent_desc", onlyPaid: true },
     sales: { sort: "discount_desc", onlyPaid: false },
-    creator: { sort: "popular_desc", onlyPaid: false, onlyUnowned: false },
-    owned: { sort: "modified_desc", onlyPaid: false, onlyUnowned: false },
+    creator: { sort: "popular_desc", onlyPaid: false },
+    owned: { sort: "modified_desc", onlyPaid: false },
   };
   return {
-    ...route, ...defaults[tab], tab, category: DEFAULT_ROUTE.category, page: 1, search: "", creator: "", itemId: "", itemTitle: "",
+    ...route, ...defaults[tab], tab, ownership: "", category: DEFAULT_ROUTE.category, page: 1, search: "", creator: "", itemId: "", itemTitle: "",
   };
 }
 
@@ -474,7 +483,8 @@ function goBack() {
 function renderCreators() {
   if (!creators) return;
   const term = state.creatorSearch.trim().toLocaleLowerCase();
-  const matches = creators.filter((creator) => creator.creator_name.toLocaleLowerCase().includes(term));
+  const matches = creators.filter(creator => [creator.creator_name, ...(creator.aliases || [])]
+    .some(name => name.toLocaleLowerCase().includes(term)));
   document.getElementById("creatorSummary").textContent = `共 ${matches.length} 位 · 按作品累计评价数排序`;
   document.getElementById("creatorsList").innerHTML = matches.length ? matches.map((creator) => `
     <div class="creator-tile">
@@ -539,6 +549,8 @@ async function refreshStatus() {
       { signal: AbortSignal.timeout(12000) },
     );
     if (request !== statusRequest) return;
+    const reconnected = statusDisconnected;
+    statusDisconnected = false;
     state.status = data;
     const s = data.stats;
     const signedIn = Boolean(data.account?.signed_in);
@@ -562,7 +574,8 @@ async function refreshStatus() {
     const syncFinished = state.lastSyncFinished !== undefined && state.lastSyncFinished !== finishedAt && finishedAt;
     state.marketVersion = data.market_version;
     state.lastSyncFinished = finishedAt;
-    if (marketChanged || syncFinished) {
+    // A cached page can open while the first status and catalog requests both fail.
+    if (reconnected || marketChanged || syncFinished) {
       catalogSnapshots.clear();
       if (state.tab === "updates") loadUpdates({ background: true });
       else if (state.tab === "creators") loadCreators({ force: true });
@@ -583,7 +596,9 @@ async function refreshStatus() {
     }
     accArea.removeAttribute("aria-busy");
   } catch (e) {
-    if (request === statusRequest && !state.status) {
+    if (request !== statusRequest) return;
+    statusDisconnected = true;
+    if (!state.status) {
       const accArea = document.getElementById("accountArea");
       accArea.innerHTML = `<button class="btn btn-emerald btn-full" onclick="openLoginModal()">登录微软账号</button>`;
       accArea.removeAttribute("aria-busy");
@@ -621,7 +636,7 @@ function showPage(entry, { initialData = null, restore = false } = {}) {
   updateSelectedCategory();
   document.getElementById("sortSelect").value = state.sort;
   updatePressedState(document.getElementById("btnOnlyPaid"), state.onlyPaid);
-  updatePressedState(document.getElementById("btnOnlyUnowned"), state.onlyUnowned);
+  updateOwnershipFilters();
   document.getElementById("btnViewGrid").classList.toggle("active", state.viewMode === "grid");
   document.getElementById("btnViewList").classList.toggle("active", state.viewMode === "list");
   document.getElementById("updateSearchInput").value = state.updateSearch;
@@ -702,9 +717,9 @@ async function loadItems({ background = false, initialData = null, restore = fal
     include_texture_packs: String(addOnCategory),
     chunk_popular: String(chunkPopular),
     only_sale: state.tab === "sales" ? "true" : "false",
-    only_owned: state.tab === "owned" ? "true" : "false",
+    only_owned: String(state.tab === "owned" || state.ownership === "owned"),
     only_paid: state.onlyPaid ? "true" : "false",
-    only_unowned: state.onlyUnowned && state.tab !== "owned" ? "true" : "false",
+    only_unowned: String(state.tab !== "owned" && state.ownership === "unowned"),
     sort,
     page: String(state.page),
     page_size: String(state.pageSize),
@@ -716,7 +731,7 @@ async function loadItems({ background = false, initialData = null, restore = fal
   const accountRevision = profileView.revision;
 
   const titleMap = {
-    bestsellers: state.onlyPaid ? "付费人气榜" : "人气榜",
+    bestsellers: "人气榜",
     recent: "最近更新",
     catalog: state.search ? "搜索结果" : "全部市场目录",
     creator: state.creator,
@@ -730,10 +745,8 @@ async function loadItems({ background = false, initialData = null, restore = fal
     : `${titleMap[state.tab] || "市场库"}${catSuffix}`;
 
   const container = document.getElementById("itemsContainer");
-  const summary = document.getElementById("resultSummary");
   const showPlaceholder = !cached && (!background || !container.querySelector(".chunk-card, .items-list-table:not(.catalog-placeholder-table)"));
   if (showPlaceholder) {
-    summary.textContent = "";
     document.getElementById("pagination").replaceChildren();
     container.className = listView ? "table-wrap" : "chunk-grid";
     if (listView) {
@@ -773,15 +786,26 @@ async function loadItems({ background = false, initialData = null, restore = fal
       catalogSnapshots.set(query, data);
       if (catalogSnapshots.size > 24) catalogSnapshots.delete(catalogSnapshots.keys().next().value);
     }
-    if (state.tab === "creator" && data.creator_website_url) {
-      websiteLink.href = data.creator_website_url;
-      websiteLink.classList.remove("hidden");
+    if (state.tab === "creator") {
+      if (data.creator_group_name && data.creator_group_name !== state.creator) {
+        state.creator = data.creator_group_name;
+        document.getElementById("viewTitle").textContent = `${state.creator}${catSuffix}`;
+        savePageState();
+      }
+      if (data.creator_website_url) {
+        websiteLink.href = data.creator_website_url;
+        websiteLink.classList.remove("hidden");
+      }
     }
-    summary.textContent = `共 ${data.total} 项`;
     renderPagination(data.total, data.page, data.page_size);
 
     if (!data.items.length) {
       container.className = "";
+      if ((state.tab === "owned" || state.ownership === "owned") && state.signedIn === false) {
+        container.innerHTML = `<div class="empty-state catalog-loading-error">登录后即可查看已拥有的商品。
+          <button class="btn btn-emerald" onclick="openLoginModal()">登录微软账号</button></div>`;
+        return;
+      }
       const message = chunkPopular && !data.chunk_synced_at
         ? "人气榜正在同步，请稍后再试。"
         : "没有符合条件的条目，请尝试切换分类或调整筛选。";
@@ -852,7 +876,7 @@ async function loadItems({ background = false, initialData = null, restore = fal
                 </div>
                 <div class="chunk-price-pill">
                   <span>${fmtPriceLabel(it.current_price, false)}</span>
-                  ${it.current_price > 0 ? `<span class="mc-coin-icon" role="img" aria-label="Minecoins" title="Minecoins">M</span>` : ""}
+                  ${it.current_price > 0 ? '<img class="mc-coin-icon" src="static/minecoin.png" alt="Minecoins" width="22" height="22">' : ""}
                 </div>
               </div>
 
@@ -898,7 +922,6 @@ async function loadItems({ background = false, initialData = null, restore = fal
       showToast("商品刷新失败，请稍后再试。");
       return;
     }
-    summary.textContent = "加载失败";
     container.className = "";
     container.innerHTML = `<div class="empty-state catalog-loading-error">
       <div>${timedOut ? "商品加载超时，请重试。" : `加载失败：${escapeHtml(e.message)}`}</div>
@@ -1043,7 +1066,7 @@ async function renderItemDetail(itemId, { force = false } = {}) {
     title.textContent = it.title;
     creatorLink.textContent = it.creator_name;
     if (it.creator_name && !["Unknown", "Minecraft Creator"].includes(it.creator_name)) {
-      creatorLink.href = creatorHref(it.creator_name);
+      creatorLink.href = creatorHref(it.creator_group_name || it.creator_name);
     }
     const docs = it.documentation_link;
     const docsLabel = docs && ({
@@ -1760,6 +1783,9 @@ window.startDeviceLogin = async function () {
       </div>
     `;
     const intervalMs = Math.max(4, res.interval || 5) * 1000;
+    const expiresAt = Date.now() + res.expires_in * 1000;
+    const pollStatus = document.getElementById("pollStatus");
+    const waitingText = pollStatus.textContent;
     if (state.pollTimer) clearInterval(state.pollTimer);
     let waitingForPoll = false;
     state.pollTimer = setInterval(async () => {
@@ -1769,6 +1795,7 @@ window.startDeviceLogin = async function () {
         const poll = await apiFetch("api/auth/device/poll", {
           method: "POST",
           body: JSON.stringify({ device_code: res.device_code }),
+          signal: AbortSignal.timeout(60000),
         });
         if (request !== deviceLoginRequest) {
           if (poll.status === "authorized") {
@@ -1777,7 +1804,9 @@ window.startDeviceLogin = async function () {
           }
           return;
         }
-        if (poll.status === "authorized") {
+        if (poll.status === "pending") {
+          pollStatus.textContent = waitingText;
+        } else if (poll.status === "authorized") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
           showToast(`欢迎 ${poll.gamertag}！正在同步你的 Add-On 与市场数据`, 5000);
@@ -1787,13 +1816,20 @@ window.startDeviceLogin = async function () {
         } else if (poll.status === "expired_token" || poll.status === "access_denied") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
-          document.getElementById("pollStatus").textContent = "设备码已过期或被取消，请重新生成。";
+          pollStatus.textContent = "设备码已过期或被取消，请重新生成。";
         }
       } catch (err) {
         if (request !== deviceLoginRequest) return;
+        const transient = err instanceof TypeError || err.name === "TimeoutError" ||
+          [502, 503, 504].includes(err.status);
+        if (transient && Date.now() < expiresAt) {
+          pollStatus.textContent = "连接暂时中断，正在自动重试，请保留此页面。";
+          return;
+        }
         clearInterval(state.pollTimer);
         state.pollTimer = null;
-        document.getElementById("pollStatus").textContent = `授权失败：${err.message}`;
+        pollStatus.textContent = Date.now() >= expiresAt
+          ? "设备码已过期，请重新生成。" : `授权失败：${err.message}`;
       } finally {
         waitingForPoll = false;
       }
@@ -1822,8 +1858,7 @@ window.logoutMs = async function () {
 document.getElementById("navTabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".side-btn");
   if (!btn) return;
-  const clearUnownedFilter = ["bestsellers", "recent", "catalog"].includes(btn.dataset.tab);
-  switchTab(btn.dataset.tab, clearUnownedFilter ? { onlyUnowned: false } : {});
+  switchTab(btn.dataset.tab);
 });
 
 function selectCatalogCategory(category) {
@@ -1881,8 +1916,9 @@ window.searchCatalog = function (value) {
     route.category = state.category;
     route.sort = state.sort;
     route.onlyPaid = state.onlyPaid;
+    route.ownership = state.ownership;
   }
-  navigate({ ...route, search, onlyUnowned: false }, { replace: isCatalog && Boolean(state.search && search) });
+  navigate({ ...route, search }, { replace: isCatalog && Boolean(state.search && search) });
 };
 
 searchInput.addEventListener("input", () => {
@@ -1959,7 +1995,7 @@ function readCatalogBootstrap() {
 
 const initialCatalog = readCatalogBootstrap();
 const firstPage = history.state?.bvPage || { id: newPageId(), route: routeFromLocation(), ancestors: [], scroll: 0 };
-const defaultCatalog = ["tab", "itemId", "search", "category", "sort", "onlyPaid", "onlyUnowned", "page"]
+const defaultCatalog = ["tab", "itemId", "search", "category", "sort", "onlyPaid", "ownership", "page"]
   .every(key => firstPage.route[key] === DEFAULT_ROUTE[key]);
 if (defaultCatalog && initialCatalog) state.marketVersion = initialCatalog.market_version;
 history.scrollRestoration = "manual";
@@ -1976,6 +2012,7 @@ window.addEventListener("scroll", () => {
   if (activePage && !restoringScroll) pageScroll.set(activePage.id, window.scrollY);
 }, { passive: true });
 window.addEventListener("pagehide", savePageState);
+window.addEventListener("online", loadStatus);
 setInterval(loadStatus, 15000);
 
 if ("serviceWorker" in navigator) {

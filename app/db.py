@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import DB_PATH
+from .external_links import creator_group_aliases, creator_group_name
 from .playfab_client import classify_category, matches_addon_chart
 
 
@@ -67,6 +68,7 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_items_sale ON items(is_on_sale, discount_percent DESC);
             CREATE INDEX IF NOT EXISTS idx_items_modified ON items(last_modified_date DESC);
             CREATE INDEX IF NOT EXISTS idx_items_creator ON items(creator_name);
+            CREATE INDEX IF NOT EXISTS idx_items_creator_nocase ON items(creator_name COLLATE NOCASE);
 
             CREATE TABLE IF NOT EXISTS price_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -355,6 +357,11 @@ def query_items(
             )""",
         ]
         params.extend([like] * len(matches))
+        aliases = creator_group_aliases(term)
+        if aliases:
+            names = (creator_group_name(term), *aliases)
+            matches.append("i.creator_name COLLATE NOCASE IN (" + ",".join("?" for _ in names) + ")")
+            params.extend(names)
         words = [word for word in re.findall(r"[^\W_]+", term) if word.lower() != "and" and len(word) > 1]
         if 2 <= len(words) <= 8:
             matches.append("(" + " AND ".join("i.title LIKE ?" for _ in words) + ")")
@@ -398,8 +405,9 @@ def query_items(
         params.append(min_rating)
 
     if creator.strip():
-        where.append("i.creator_name = ?")
-        params.append(creator.strip())
+        names = (creator_group_name(creator), *creator_group_aliases(creator))
+        where.append("i.creator_name COLLATE NOCASE IN (" + ",".join("?" for _ in names) + ")")
+        params.extend(names)
 
     date_columns = ""
     if sort in {"recent_desc", "newest"}:
@@ -596,22 +604,38 @@ def list_sync_runs(limit: int = 15, account_key: Optional[str] = None) -> List[D
         return [dict(r) for r in rows]
 
 
+def list_scheduled_attempts(run_type: str, slot_utc: str) -> list[sqlite3.Row]:
+    with get_conn() as conn:
+        return conn.execute(
+            """
+            SELECT status, message, started_at, finished_at FROM sync_runs
+            WHERE run_type = ? AND started_at >= ? ORDER BY id DESC
+            """,
+            (run_type, slot_utc),
+        ).fetchall()
+
+
 def list_top_creators(limit: Optional[int] = 25) -> List[Dict[str, Any]]:
     with get_conn() as conn:
+        conn.create_function("creator_group_name", 1, creator_group_name, deterministic=True)
         rows = conn.execute(
             """
-            SELECT creator_name, COUNT(*) AS item_count, SUM(rating_count) AS total_ratings,
+            SELECT creator_group_name(creator_name) AS display_name,
+                   COUNT(*) AS item_count, SUM(rating_count) AS total_ratings,
                    SUM(CASE WHEN rating_average > 0 THEN rating_average * rating_count END)
                        / NULLIF(SUM(CASE WHEN rating_average > 0 THEN rating_count END), 0) AS average_rating
             FROM items
             WHERE TRIM(creator_name) NOT IN ('', 'Unknown', 'Minecraft Creator')
-            GROUP BY creator_name
-            ORDER BY total_ratings DESC, item_count DESC, creator_name COLLATE NOCASE, creator_name
+            GROUP BY display_name
+            ORDER BY total_ratings DESC, item_count DESC, display_name COLLATE NOCASE, display_name
             LIMIT ?
             """,
             (limit if limit is not None else -1,),
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [
+            {"creator_name": name, "item_count": count, "total_ratings": ratings, "average_rating": average}
+            for name, count, ratings, average in rows
+        ]
 
 
 def catalog_items_needing_media() -> List[Tuple[str, str]]:

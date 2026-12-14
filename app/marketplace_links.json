@@ -1,13 +1,14 @@
 {
   "studios": {
     "4KS Studios": "https://www.4ksstudios.com/",
+    "A30x1": "https://www.a30x1.com/",
     "BLOCKLAB Studios": "https://www.weareblocklab.com/",
+    "Canada Web Developer": "https://minecraft.canadawebdeveloper.ca/",
     "Dodo Studios": "https://dodostudios.com/",
     "Float Studios": "https://floatstudios.gg/",
     "FoxyStar Studios": "https://foxystar.net/",
     "Honeyfrost": "https://honeyfrost.net/",
     "Lofi Girl": "https://mc.lofigirl.com/",
-    "Mythicus": "https://mythicus.games/",
     "Mythicus Studios": "https://mythicus.games/",
     "Oreville Studios": "https://orevillestudios.com/",
     "Overtales Studio": "https://www.overtales-studio.com/",
@@ -18,6 +19,13 @@
     "Spark Universe": "https://sparkuniverse.com/",
     "Starfish Studios": "https://starfishstudios.com/",
     "Wonder": "https://www.wonderstudios.co.uk/"
+  },
+  "creator_aliases": {
+    "A30x1": ["A30X1"],
+    "Aypierre": ["Aymeric Pierre"],
+    "Canada Web Developer": ["CanadaWebDeveloper"],
+    "Mythicus Studios": ["Mythicus"],
+    "VoxelBlocks": ["Voxel Blocks"]
   },
   "products": {
     "5f790e2c-51d8-4765-bfd0-ca52c1e0f05f": {

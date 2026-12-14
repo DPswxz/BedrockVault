@@ -27,6 +27,7 @@ from .db import (
     get_owned_library_summary,
     get_setting,
     init_db,
+    list_scheduled_attempts,
     list_sync_runs,
     list_top_creators,
     query_items,
@@ -34,10 +35,16 @@ from .db import (
     set_setting,
     update_item_media,
 )
-from .external_links import product_documentation, studio_website
+from .external_links import (
+    CREATOR_DIRECTORY_REVISION,
+    creator_group_aliases,
+    creator_group_name,
+    product_documentation,
+    studio_website,
+)
 from .playfab_client import MicrosoftPlayFabClient, PlayFabAuthError, extract_media_from_raw
 from .popular_reference import monitor_popular_reference
-from .sync_engine import SyncService, seed_demo_data_if_empty
+from .sync_engine import NETWORK_SYNC_ERROR, SyncService, seed_demo_data_if_empty
 from .sessions import (
     FLOW_COOKIE,
     SESSION_COOKIE,
@@ -122,7 +129,7 @@ def catalog_cards(result: dict) -> dict:
 
 
 def market_version(updated_at: str | None) -> str:
-    return digest(json.dumps([updated_at, get_setting("chunk_popular_synced_at")]))
+    return digest(json.dumps([updated_at, get_setting("chunk_popular_synced_at"), CREATOR_DIRECTORY_REVISION]))
 
 
 @lru_cache(maxsize=2)
@@ -155,19 +162,49 @@ async def _warm_catalog_covers():
         await asyncio.sleep(300)
 
 
+SCHEDULE_RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
+SCHEDULE_RECOVERY_WINDOW = timedelta(hours=1)
+
+
+def due_schedule(now: datetime, times: list[str]) -> str | None:
+    slots = []
+    for value in times:
+        hour, minute = map(int, value.split(":"))
+        slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if slot <= now:
+            slots.append(slot)
+    if not slots:
+        return None
+    slot = max(slots)
+    if now - slot >= SCHEDULE_RECOVERY_WINDOW:
+        return None
+    run_type = f"scheduled({slot:%H:%M})"
+    attempts = list_scheduled_attempts(run_type, slot.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    if not attempts:
+        return run_type
+    if len(attempts) > len(SCHEDULE_RETRY_DELAYS) or any(row["status"] == "success" for row in attempts):
+        return None
+    last = attempts[0]
+    if last["status"] == "error":
+        message = last["message"] or ""
+        if not message.startswith(NETWORK_SYNC_ERROR) and "No address associated with hostname" not in message:
+            return None
+    finished = datetime.fromisoformat(last["finished_at"] or last["started_at"])
+    return run_type if now - finished >= SCHEDULE_RETRY_DELAYS[len(attempts) - 1] else None
+
+
 async def _background_monitor_loop():
-    last_fired_key = ""
     while True:
+        try:
+            if not sync_service.is_syncing:
+                due = due_schedule(datetime.now().astimezone(), get_schedule_times())
+                if due:
+                    session = latest_session()
+                    if session:
+                        await sync_service.run_full_sync(session, max_pages=SYNC_MAX_PAGES, run_type=due)
+        except (OSError, sqlite3.Error):
+            logging.getLogger(__name__).warning("Could not run scheduled marketplace sync", exc_info=True)
         await asyncio.sleep(20)
-        now = datetime.now()
-        times = get_schedule_times()
-        hhmm = now.strftime("%H:%M")
-        fire_key = now.strftime("%Y-%m-%d %H:%M")
-        if hhmm in times and fire_key != last_fired_key:
-            last_fired_key = fire_key
-            session_id = latest_session()
-            if session_id:
-                await sync_service.run_full_sync(session_id, max_pages=SYNC_MAX_PAGES, run_type=f"scheduled({hhmm})")
 
 
 @asynccontextmanager
@@ -310,6 +347,7 @@ def api_creators(response: Response, limit: int = Query(default=25, ge=1, le=100
     response.headers["X-Bedrock-Market-Version"] = market_version(get_market_updated_at())
     creators = list_top_creators(limit=None if all_creators else limit)
     for creator in creators:
+        creator["aliases"] = creator_group_aliases(creator["creator_name"])
         creator["website_url"] = studio_website(creator["creator_name"])
     return {"creators": creators}
 
@@ -354,6 +392,7 @@ def api_items(
         account_key=account_key(request),
     )
     if creator.strip():
+        result["creator_group_name"] = creator_group_name(creator)
         result["creator_website_url"] = studio_website(creator)
     return catalog_cards(result) if compact else result
 
@@ -396,6 +435,7 @@ async def api_item_detail(item_id: str, request: Request, response: Response):
         except Exception:
             pass
     detail["documentation_link"] = product_documentation(item_id)
+    detail["creator_group_name"] = creator_group_name(detail["creator_name"])
     detail["creator_website_url"] = studio_website(detail["creator_name"])
     return detail
 
