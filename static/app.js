@@ -1,11 +1,11 @@
 const CATALOG_TABS = new Set(["bestsellers", "recent", "catalog", "creator", "sales", "owned"]);
 const TAB_LABELS = {
-  catalog: "全部市场", bestsellers: "人气榜", recent: "最近更新", creator: "创作者",
-  creators: "创作者", sales: "打折监控", updates: "更新记录", owned: "我的库存", profile: "个人主页",
+  catalog: tr("全部市场"), bestsellers: tr("人气榜"), recent: tr("最近更新"), creator: tr("创作者"),
+  creators: tr("创作者"), sales: tr("打折监控"), updates: tr("更新记录"), owned: tr("我的库存"), profile: tr("个人主页"),
 };
 const CATEGORY_LABELS = {
-  "Add-On": "AddOn", World: "世界", "Mash-Up": "混搭",
-  "Texture Pack": "材质", "Skin Pack": "皮肤", All: "全部",
+  "Add-On": tr("AddOn"), World: tr("世界"), "Mash-Up": tr("混搭"),
+  "Texture Pack": tr("材质"), "Skin Pack": tr("皮肤"), All: tr("全部"), Other: tr("其他"),
 };
 
 const DEFAULT_ROUTE = {
@@ -100,18 +100,18 @@ function fmtDate(iso) {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso.slice(0, 10);
-    return d.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+    return d.toLocaleDateString(uiLocale, { year: "numeric", month: "2-digit", day: "2-digit" });
   } catch {
     return iso.slice(0, 10);
   }
 }
 
-function fmtDateFullCn(iso) {
+function fmtFullDate(iso) {
   if (!iso) return "-";
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso.slice(0, 10);
-    return d.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    return d.toLocaleDateString(uiLocale, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
   } catch {
     return iso.slice(0, 10);
   }
@@ -122,7 +122,7 @@ function fmtDateTime(iso) {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso;
-    return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString(uiLocale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   } catch {
     return iso;
   }
@@ -140,15 +140,17 @@ function renderMarketDate(item, sort) {
   const update = sort === "recent_desc" ? contentUpdatedAt(item) : "";
   const date = update || item.released_at;
   if (!date) return "–";
-  return `<time class="market-date" datetime="${escapeHtml(date)}" title="${fmtDateTime(date)}">${update ? "更新" : "上架"} · ${fmtDate(date)}</time>`;
+  return `<time class="market-date" datetime="${escapeHtml(date)}" title="${fmtDateTime(date)}">${update ? tr("更新") : tr("上架")} · ${fmtDate(date)}</time>`;
 }
 
 function fmtPriceLabel(mc, withUnit = true) {
-  return mc > 0 ? `${fmtRatingNum(mc)}${withUnit ? " MC" : ""}` : "免费";
+  if (!(mc > 0)) return tr("免费");
+  const amount = fmtRatingNum(mc);
+  return withUnit ? tr("{0} MC", amount) : amount;
 }
 
 function fmtRatingNum(n) {
-  return Number(n || 0).toLocaleString("en-US");
+  return Number(n || 0).toLocaleString(uiLocale);
 }
 
 function escapeHtml(str) {
@@ -186,11 +188,11 @@ function renderDiamondPips(avg) {
 
 function changeTypeBadge(type) {
   const map = {
-    content_update: ["资源包更新", "badge-update"],
-    discount_start: ["开启打折", "badge-sale"],
-    price_drop: ["价格下调", "badge-owned"],
-    discount_end: ["折扣结束", "badge-cat"],
-    price_up: ["价格上调", "badge-cat"],
+    content_update: [tr("资源包更新"), "badge-update"],
+    discount_start: [tr("开启打折"), "badge-sale"],
+    price_drop: [tr("价格下调"), "badge-owned"],
+    discount_end: [tr("折扣结束"), "badge-cat"],
+    price_up: [tr("价格上调"), "badge-cat"],
   };
   const [label, cls] = map[type] || [type, "badge-cat"];
   return `<span class="badge ${cls}">${label}</span>`;
@@ -202,12 +204,12 @@ function renderUpdateText(update, summaryClass, diffClass) {
     const version = (value) => value?.match(/(?:^|\s)ver:(\S+)/)?.[1] || value?.match(/^v(\S+)$/)?.[1];
     const previous = version(update.old_value);
     const latest = version(update.new_value);
-    if (previous && latest && previous !== latest) diff = `包版本 ${previous} → ${latest}`;
-    else if (latest || previous) diff = `包版本 ${latest || previous}`;
-  } else if (update.old_value || update.new_value) {
+    if (previous && latest && previous !== latest) diff = `${tr("包版本")} ${previous} → ${latest}`;
+    else if (latest || previous) diff = `${tr("包版本")} ${latest || previous}`;
+  } else if ((uiLocale !== "ja-JP" || !update.summary) && (update.old_value || update.new_value)) {
     diff = `${update.old_value || "-"} → ${update.new_value || "-"}`;
   }
-  const summary = update.summary || "作者暂未提供本次更新的详细说明。";
+  const summary = (update.change_type === "content_update" ? update.summary : localizedPrice(update.summary)) || tr("作者暂未提供本次更新的详细说明。");
   return `<div class="${summaryClass}">${escapeHtml(summary)}</div>${diff ? `<div class="${diffClass}">${escapeHtml(diff)}</div>` : ""}`;
 }
 
@@ -221,7 +223,7 @@ async function apiFetch(url, { onResponse, ...options } = {}) {
     return {};
   });
   if (!resp.ok) {
-    const error = new Error(data.detail || data.message || `请求失败 (${resp.status})`);
+    const error = new Error(localizedError(data.detail || data.message) || `${tr("请求失败")} (${resp.status})`);
     error.status = resp.status;
     throw error;
   }
@@ -230,8 +232,8 @@ async function apiFetch(url, { onResponse, ...options } = {}) {
 }
 
 const PUBLIC_MARKET_CACHE = "bedrockvault-market-v1";
-const CARD_CACHE_FIELDS = "id title creator_name category thumbnail_url screenshots media_checked current_price discount_percent is_on_sale rating_average rating_count last_modified_date released_at content_updated_at cover_url";
-const UPDATE_CACHE_FIELDS = "item_id item_title change_type summary old_value new_value item_modified_date detected_at category creator_name thumbnail_url";
+const CARD_CACHE_FIELDS = "id title titles creator_name category thumbnail_url screenshots media_checked current_price discount_percent is_on_sale rating_average rating_count last_modified_date released_at content_updated_at cover_url";
+const UPDATE_CACHE_FIELDS = "item_id item_title titles change_type summary old_value new_value item_modified_date detected_at category creator_name thumbnail_url";
 const publicSnapshots = new WeakSet();
 let marketCacheWrites = Promise.resolve();
 
@@ -252,7 +254,7 @@ function marketCacheProjection(path, data) {
   if (path === "api/creators") {
     return { creators: data.creators.map(creator => cacheFields(creator, "creator_name aliases item_count average_rating website_url")) };
   }
-  const detail = cacheFields(data, `${CARD_CACHE_FIELDS} creator_group_name creator_website_url description version_label public_changelog panorama_url min_client_version lowest_price`);
+  const detail = cacheFields(data, `${CARD_CACHE_FIELDS} creator_group_name creator_website_url description descriptions version_label public_changelog panorama_url min_client_version lowest_price`);
   detail.documentation_link = data.documentation_link ? cacheFields(data.documentation_link, "kind url") : null;
   detail.rating_breakdown = Object.fromEntries(Object.entries(data.rating_breakdown || {})
     .map(([star, rating]) => [star, cacheFields(rating, "percent")]));
@@ -424,9 +426,9 @@ function routeFromLocation() {
 }
 
 function routeLabel(route) {
-  if (route.itemId) return route.itemTitle || "商品详情";
-  const label = route.creator || (route.search ? `搜索「${route.search}」` : TAB_LABELS[route.tab]);
-  return route.page > 1 ? `${label} · 第 ${route.page} 页` : label;
+  if (route.itemId) return route.itemTitle || tr("商品详情");
+  const label = route.creator || (route.search ? tr("搜索「{0}」", route.search) : TAB_LABELS[route.tab]);
+  return route.page > 1 ? `${label} · ${tr("第 {0} 页", route.page)}` : label;
 }
 
 function renderBrowsePath() {
@@ -485,19 +487,19 @@ function renderCreators() {
   const term = state.creatorSearch.trim().toLocaleLowerCase();
   const matches = creators.filter(creator => [creator.creator_name, ...(creator.aliases || [])]
     .some(name => name.toLocaleLowerCase().includes(term)));
-  document.getElementById("creatorSummary").textContent = `共 ${matches.length} 位 · 按作品累计评价数排序`;
+  document.getElementById("creatorSummary").textContent = tr("共 {0} 位 · 有官网优先，组内按累计评价数排序", fmtRatingNum(matches.length));
   document.getElementById("creatorsList").innerHTML = matches.length ? matches.map((creator) => `
     <div class="creator-tile">
       <div class="creator-card-info">
         <a class="creator-card-name" href="${escapeHtml(creatorHref(creator.creator_name))}" data-creator-route>${escapeHtml(creator.creator_name)}</a>
-        ${creator.website_url ? `<a class="creator-tile-site" href="${escapeHtml(creator.website_url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(creator.creator_name)} 官网">官网 <span aria-hidden="true">↗</span></a>` : ""}
+        ${creator.website_url ? `<a class="creator-tile-site" href="${escapeHtml(creator.website_url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tr("{0} 官网", creator.creator_name))}">${tr("官网")} <span aria-hidden="true">↗</span></a>` : ""}
       </div>
       <div class="creator-card-stats">
-        ${Number.isFinite(creator.average_rating) ? `<span title="按作品评价数量加权"><strong>${creator.average_rating.toFixed(1)}/5</strong> 评分</span>` : ""}
-        <span><strong>${fmtRatingNum(creator.item_count)}</strong> 件作品</span>
+        ${Number.isFinite(creator.average_rating) ? `<span title="${tr("按作品评价数量加权")}">${tr("评分 {0}", `<strong>${creator.average_rating.toFixed(1)}/5</strong>`)}</span>` : ""}
+        <span>${withUnit(`<strong>${fmtRatingNum(creator.item_count)}</strong>`, "件作品")}</span>
       </div>
     </div>
-  `).join("") : `<div class="empty-state">${term ? "没有找到匹配的创作者。" : "暂无创作者。"}</div>`;
+  `).join("") : `<div class="empty-state">${term ? tr("没有找到匹配的创作者。") : tr("暂无创作者。")}</div>`;
 }
 
 async function loadCreators({ force = false } = {}) {
@@ -513,15 +515,16 @@ async function loadCreators({ force = false } = {}) {
   }
   const paint = data => {
     if (request !== creatorsRequest) return;
-    creators = data.creators;
+    // Keep the API's total-rating order within each group, including cached lists.
+    creators = [...data.creators].sort((a, b) => Number(Boolean(b.website_url)) - Number(Boolean(a.website_url)));
     renderCreators();
   };
   try {
     paint(await fetchMarket("api/creators?all_creators=true", {}, paint, { force }));
   } catch (e) {
     if (request === creatorsRequest && !creators) {
-      list.innerHTML = `<div class="empty-state catalog-loading-error">加载创作者失败：${escapeHtml(e.message)}
-        <button class="btn btn-secondary" onclick="loadCreators()">重试</button></div>`;
+      list.innerHTML = `<div class="empty-state catalog-loading-error">${tr("加载创作者失败：")}${escapeHtml(e.message)}
+        <button class="btn btn-secondary" onclick="loadCreators()">${tr("重试")}</button></div>`;
     }
   } finally {
     if (request === creatorsRequest) list.removeAttribute("aria-busy");
@@ -586,13 +589,13 @@ async function refreshStatus() {
     const accArea = document.getElementById("accountArea");
     if (data.account && data.account.signed_in) {
       accArea.innerHTML = `
-        <div class="account-pill" style="cursor:pointer;" onclick="switchTab('profile')" title="查看个人主页与游戏数据">
-          <span>● ${escapeHtml(data.account.gamertag || "已登录")}</span>
-          <button class="account-logout" onclick="event.stopPropagation(); logoutMs()" title="退出微软账号">退出</button>
+        <div class="account-pill" style="cursor:pointer;" onclick="switchTab('profile')" title="${tr("查看个人主页与游戏数据")}">
+          <span>● ${escapeHtml(data.account.gamertag || tr("已登录"))}</span>
+          <button class="account-logout" onclick="event.stopPropagation(); logoutMs()" title="${tr("退出微软账号")}">${tr("退出")}</button>
         </div>
       `;
     } else {
-      accArea.innerHTML = `<button class="btn btn-emerald btn-full" onclick="openLoginModal()">登录微软账号</button>`;
+      accArea.innerHTML = `<button class="btn btn-emerald btn-full" onclick="openLoginModal()">${tr("登录微软账号")}</button>`;
     }
     accArea.removeAttribute("aria-busy");
   } catch (e) {
@@ -600,10 +603,10 @@ async function refreshStatus() {
     statusDisconnected = true;
     if (!state.status) {
       const accArea = document.getElementById("accountArea");
-      accArea.innerHTML = `<button class="btn btn-emerald btn-full" onclick="openLoginModal()">登录微软账号</button>`;
+      accArea.innerHTML = `<button class="btn btn-emerald btn-full" onclick="openLoginModal()">${tr("登录微软账号")}</button>`;
       accArea.removeAttribute("aria-busy");
       if (state.tab === "profile") {
-        profileMessage(document.getElementById("profileContent"), "暂时无法获取账号状态。", "retry");
+        profileMessage(document.getElementById("profileContent"), tr("暂时无法获取账号状态。"), "retry");
       }
     }
     console.error(e);
@@ -626,8 +629,8 @@ function showPage(entry, { initialData = null, restore = false } = {}) {
 
   const creatorDirectory = state.tab === "creators" && !state.detailOpen;
   searchInput.value = creatorDirectory ? state.creatorSearch : state.search;
-  searchInput.placeholder = creatorDirectory ? "搜索创作者…" : "搜索";
-  searchInput.setAttribute("aria-label", creatorDirectory ? "搜索创作者" : "搜索全市场商品或作者");
+  searchInput.placeholder = creatorDirectory ? tr("搜索创作者…") : tr("搜索");
+  searchInput.setAttribute("aria-label", creatorDirectory ? tr("搜索创作者") : tr("搜索全市场商品或作者"));
   document.querySelectorAll("#navTabs .side-btn").forEach(button => {
     const selected = button.dataset.tab === (state.tab === "creator" ? "creators" : state.tab);
     button.classList.toggle("active", selected);
@@ -695,12 +698,12 @@ async function loadItems({ background = false, initialData = null, restore = fal
     <thead>
       <tr>
         ${chunkPopular ? "<th>#</th>" : ""}
-        <th>模组 / 作者</th>
-        <th>分类</th>
-        <th>${showMarketDate ? "更新 / 上架" : "最后更新"}</th>
-        <th>评分</th>
-        <th>价格</th>
-        <th>状态</th>
+        <th>${tr("模组 / 作者")}</th>
+        <th>${tr("分类")}</th>
+        <th>${showMarketDate ? tr("更新 / 上架") : tr("最后更新")}</th>
+        <th>${tr("评分")}</th>
+        <th>${tr("价格")}</th>
+        <th>${tr("状态")}</th>
       </tr>
     </thead>` : "";
   document.getElementById("creatorDirectoryLink").classList.toggle("hidden", state.tab !== "creator");
@@ -731,18 +734,18 @@ async function loadItems({ background = false, initialData = null, restore = fal
   const accountRevision = profileView.revision;
 
   const titleMap = {
-    bestsellers: "人气榜",
-    recent: "最近更新",
-    catalog: state.search ? "搜索结果" : "全部市场目录",
+    bestsellers: tr("人气榜"),
+    recent: tr("最近更新"),
+    catalog: state.search ? tr("搜索结果") : tr("全部市场目录"),
     creator: state.creator,
-    sales: "打折监控榜",
-    owned: "我的已购库存与 Add-On",
+    sales: tr("打折监控榜"),
+    owned: tr("我的已购库存与 Add-On"),
   };
   const categoryLabel = categoryName(state.category);
   const catSuffix = state.category !== "All" ? ` · ${categoryLabel}` : "";
   document.getElementById("viewTitle").textContent = state.tab === "catalog" && addOnCategory && !state.search
     ? categoryLabel
-    : `${titleMap[state.tab] || "市场库"}${catSuffix}`;
+    : `${titleMap[state.tab] || tr("市场库")}${catSuffix}`;
 
   const container = document.getElementById("itemsContainer");
   const showPlaceholder = !cached && (!background || !container.querySelector(".chunk-card, .items-list-table:not(.catalog-placeholder-table)"));
@@ -802,13 +805,13 @@ async function loadItems({ background = false, initialData = null, restore = fal
     if (!data.items.length) {
       container.className = "";
       if ((state.tab === "owned" || state.ownership === "owned") && state.signedIn === false) {
-        container.innerHTML = `<div class="empty-state catalog-loading-error">登录后即可查看已拥有的商品。
-          <button class="btn btn-emerald" onclick="openLoginModal()">登录微软账号</button></div>`;
+        container.innerHTML = `<div class="empty-state catalog-loading-error">${tr("登录后即可查看已拥有的商品。")}
+          <button class="btn btn-emerald" onclick="openLoginModal()">${tr("登录微软账号")}</button></div>`;
         return;
       }
       const message = chunkPopular && !data.chunk_synced_at
-        ? "人气榜正在同步，请稍后再试。"
-        : "没有符合条件的条目，请尝试切换分类或调整筛选。";
+        ? tr("人气榜正在同步，请稍后再试。")
+        : tr("没有符合条件的条目，请尝试切换分类或调整筛选。");
       container.innerHTML = `<div class="empty-state">${message}</div>`;
       return;
     }
@@ -830,7 +833,7 @@ async function loadItems({ background = false, initialData = null, restore = fal
                         ${it.thumbnail_url || it.screenshots?.[0] ? `<img class="list-thumb skeleton-fill" src="${escapeHtml(it.cover_url || it.thumbnail_url || it.screenshots[0])}"
                           ${it.cover_url ? `data-fallback-src="${escapeHtml(it.thumbnail_url || it.screenshots[0])}"` : ""} alt="" loading="lazy" decoding="async" />` : ""}
                         <div>
-                          <div style="font-weight:700;">${escapeHtml(it.title)}</div>
+                          <div style="font-weight:700;">${escapeHtml(productTitle(it))}</div>
                           <div class="muted" style="font-size:0.84rem;">${escapeHtml(it.creator_name)}</div>
                         </div>
                       </div>
@@ -839,7 +842,7 @@ async function loadItems({ background = false, initialData = null, restore = fal
                     <td class="muted">${showMarketDate ? renderMarketDate(it, sort) : fmtDate(it.last_modified_date)}</td>
                     <td>${renderDiamondPips(it.rating_average)} <span class="muted" style="font-size:0.84rem;">(${fmtRatingNum(it.rating_count)})</span></td>
                     <td style="font-family:ui-monospace,monospace;font-weight:700;color:#fbbf24;">${fmtPriceLabel(it.current_price)}</td>
-                    <td>${it.is_owned ? `<span class="badge badge-owned">已拥有</span>` : `<span class="muted">-</span>`}</td>
+                    <td>${it.is_owned ? `<span class="badge badge-owned">${tr("已拥有")}</span>` : `<span class="muted">-</span>`}</td>
                   </tr>
                 `;
               })
@@ -866,31 +869,31 @@ async function loadItems({ background = false, initialData = null, restore = fal
           <div class="chunk-card-slot"${shots.length <= 1 && !it.media_checked ? ` onmouseenter="prefetchCardMedia('${escapeHtml(it.id)}')"` : ""}>
             <article class="chunk-card" onclick="openItemDetail('${escapeHtml(it.id)}')">
               <div class="chunk-thumb-wrap">
-                <img id="card-img-${escapeHtml(it.id)}" ${coverAttributes(it.cover_url, shots[0], idx === 0)} alt="${escapeHtml(it.title)}" />
+                <img id="card-img-${escapeHtml(it.id)}" ${coverAttributes(it.cover_url, shots[0], idx === 0)} alt="${escapeHtml(productTitle(it))}" />
                 <div class="chunk-top-left">
                   ${state.tab === "bestsellers" ? `<span class="badge badge-rank ${rank <= 3 ? `badge-rank-${rank}` : ""}">#${rank}</span>` : ""}
                 </div>
                 <div class="chunk-top-right">
-                  ${it.is_owned ? `<span class="badge badge-owned">已拥有</span>` : ""}
+                  ${it.is_owned ? `<span class="badge badge-owned">${tr("已拥有")}</span>` : ""}
                   ${it.is_on_sale ? `<span class="badge badge-sale">-${it.discount_percent}%</span>` : ""}
                 </div>
                 <div class="chunk-price-pill">
                   <span>${fmtPriceLabel(it.current_price, false)}</span>
-                  ${it.current_price > 0 ? '<img class="mc-coin-icon" src="static/minecoin.png" alt="Minecoins" width="22" height="22">' : ""}
+                  ${it.current_price > 0 ? `<img class="mc-coin-icon" src="static/minecoin.png" alt="${tr("金币")}" width="22" height="22">` : ""}
                 </div>
               </div>
 
               <div class="chunk-hover-pager${shots.length < 2 ? " hidden" : ""}" onclick="event.stopPropagation()">
-                <button class="pager-arrow" onclick="stepCardShot('${escapeHtml(it.id)}', -1)" title="上一张预览">‹</button>
+                <button class="pager-arrow" onclick="stepCardShot('${escapeHtml(it.id)}', -1)" title="${tr("上一张预览")}">‹</button>
                 <div class="pager-dots" id="card-dots-${escapeHtml(it.id)}">${renderCardDots(it.id, shots.length, 0)}</div>
-                <button class="pager-arrow" onclick="stepCardShot('${escapeHtml(it.id)}', 1)" title="下一张预览">›</button>
+                <button class="pager-arrow" onclick="stepCardShot('${escapeHtml(it.id)}', 1)" title="${tr("下一张预览")}">›</button>
               </div>
 
               <div class="chunk-info">
                 <div class="chunk-row-1">
                   <div class="chunk-title-wrap">
                     <span class="cat-mini-icon">${catIcon(it.category)}</span>
-                    <span class="chunk-title">${escapeHtml(it.title)}</span>
+                    <span class="chunk-title">${escapeHtml(productTitle(it))}</span>
                   </div>
                   ${renderDiamondPips(it.rating_average)}
                 </div>
@@ -899,7 +902,7 @@ async function loadItems({ background = false, initialData = null, restore = fal
                 <div class="chunk-hover-extra">
                   <div class="chunk-row-2">
                     <span>${escapeHtml(it.creator_name)}</span>
-                    <span>${fmtRatingNum(it.rating_count)} Ratings</span>
+                    <span>${withUnit(fmtRatingNum(it.rating_count), "Ratings")}</span>
                   </div>
                 </div>
               </div>
@@ -919,13 +922,13 @@ async function loadItems({ background = false, initialData = null, restore = fal
   } catch (e) {
     if (itemsController !== controller || (controller.signal.aborted && !timedOut)) return;
     if (!showPlaceholder) {
-      showToast("商品刷新失败，请稍后再试。");
+      showToast(tr("商品刷新失败，请稍后再试。"));
       return;
     }
     container.className = "";
     container.innerHTML = `<div class="empty-state catalog-loading-error">
-      <div>${timedOut ? "商品加载超时，请重试。" : `加载失败：${escapeHtml(e.message)}`}</div>
-      <button type="button" class="btn btn-secondary">重试</button>
+      <div>${timedOut ? tr("商品加载超时，请重试。") : `${tr("加载失败：")}${escapeHtml(e.message)}`}</div>
+      <button type="button" class="btn btn-secondary">${tr("重试")}</button>
     </div>`;
     container.querySelector("button").onclick = () => loadItems();
   } finally {
@@ -994,7 +997,7 @@ window.stepCardShot = async function (itemId, delta) {
   await window.prefetchCardMedia(itemId);
   const shots = cardShotCache[itemId] || [];
   if (shots.length <= 1) {
-    showToast("该模组暂无更多预览截图", 1800);
+    showToast(tr("该模组暂无更多预览截图"), 1800);
     return;
   }
   const next = ((cardShotIndex[itemId] || 0) + delta + shots.length) % shots.length;
@@ -1009,9 +1012,9 @@ function renderPagination(total, page, pageSize) {
   const el = document.getElementById("pagination");
   if (totalPages <= 1) { el.innerHTML = ""; return; }
   el.innerHTML = `
-    <button class="btn btn-secondary" ${page <= 1 ? "disabled" : ""} onclick="goPage(${page - 1})">上一页</button>
-    <span class="muted">第 ${page} / ${totalPages} 页</span>
-    <button class="btn btn-secondary" ${page >= totalPages ? "disabled" : ""} onclick="goPage(${page + 1})">下一页</button>
+    <button class="btn btn-secondary" ${page <= 1 ? "disabled" : ""} onclick="goPage(${page - 1})">${tr("上一页")}</button>
+    <span class="muted">${tr("第 {0} 页", `${page} / ${totalPages}`)}</span>
+    <button class="btn btn-secondary" ${page >= totalPages ? "disabled" : ""} onclick="goPage(${page + 1})">${tr("下一页")}</button>
   `;
 }
 
@@ -1061,31 +1064,31 @@ async function renderItemDetail(itemId, { force = false } = {}) {
 
   const paint = it => {
     if (request !== detailRequest) return;
-    state.itemTitle = it.title;
+    state.itemTitle = productTitle(it);
     savePageState();
-    title.textContent = it.title;
+    title.textContent = productTitle(it);
     creatorLink.textContent = it.creator_name;
     if (it.creator_name && !["Unknown", "Minecraft Creator"].includes(it.creator_name)) {
       creatorLink.href = creatorHref(it.creator_group_name || it.creator_name);
     }
     const docs = it.documentation_link;
     const docsLabel = docs && ({
-      wiki: "Wiki",
-      guide: "官方玩法指南",
-      faq: "官方 FAQ",
-      community_wiki: "社区 Wiki",
-      community_guide: "社区玩法指南",
+      wiki: tr("官方 Wiki"),
+      guide: tr("官方玩法指南"),
+      faq: tr("官方 FAQ"),
+      community_wiki: tr("社区 Wiki"),
+      community_guide: tr("社区玩法指南"),
     })[docs.kind];
     badges.innerHTML = `
-      ${it.is_owned ? `<span class="badge badge-owned">已拥有</span>` : ""}
+      ${it.is_owned ? `<span class="badge badge-owned">${tr("已拥有")}</span>` : ""}
       ${it.is_on_sale ? `<span class="badge badge-sale">-${it.discount_percent}%</span>` : ""}
       <span class="badge badge-cat">${escapeHtml(categoryName(it.category))}</span>
       <span class="badge badge-rank" style="font-size:0.95rem;padding:5px 12px;">
         ${fmtPriceLabel(it.current_price)}
       </span>
-      ${it.creator_website_url ? `<a class="btn btn-secondary detail-docs-link" href="${escapeHtml(it.creator_website_url)}" target="_blank" rel="noopener noreferrer">创作者官网 <span aria-hidden="true">↗</span></a>` : ""}
+      ${it.creator_website_url ? `<a class="btn btn-secondary detail-docs-link" href="${escapeHtml(it.creator_website_url)}" target="_blank" rel="noopener noreferrer">${tr("创作者官网")} <span aria-hidden="true">↗</span></a>` : ""}
       ${docsLabel ? `<a class="btn btn-secondary detail-docs-link" href="${escapeHtml(docs.url)}" target="_blank" rel="noopener noreferrer">${docsLabel} <span aria-hidden="true">↗</span></a>` : ""}
-      <a class="btn btn-emerald detail-market-link" href="https://www.minecraft.net/en-us/marketplace/pdp/${encodeURIComponent(it.id)}" target="_blank" rel="noopener noreferrer">${it.current_price > 0 && !it.is_owned ? "前往官方市场购买" : "在官方市场查看"} <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-emerald detail-market-link" href="https://www.minecraft.net/${uiLocale === "ja-JP" ? "ja-jp" : "en-us"}/marketplace/pdp/${encodeURIComponent(it.id)}" target="_blank" rel="noopener noreferrer">${it.current_price > 0 && !it.is_owned ? tr("前往官方市场购买") : tr("在官方市场查看")} <span aria-hidden="true">↗</span></a>
     `;
 
     const shots = [];
@@ -1114,7 +1117,7 @@ async function renderItemDetail(itemId, { force = false } = {}) {
       : [];
     const changelogHtml = clLines.length
       ? `<ul class="changelog-list">${clLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`
-      : `<div class="muted">作者暂未在 PlayFab 填写官方 Changelog 文字。</div>`;
+      : `<div class="muted">${tr("作者暂未在 PlayFab 填写官方 Changelog 文字。")}</div>`;
 
     const historyHtml = (it.update_logs || []).length
       ? `<div class="history-timeline">
@@ -1125,37 +1128,37 @@ async function renderItemDetail(itemId, { force = false } = {}) {
                <div class="history-entry-head">
                  <div style="display:flex;gap:8px;align-items:center;">
                    ${changeTypeBadge(u.change_type)}
-                   <span style="font-size:0.86rem;color:#a1a8b8;">更新日期：${fmtDate(u.item_modified_date || u.detected_at)}</span>
+                   <span style="font-size:0.86rem;color:#a1a8b8;">${tr("更新日期：")}${fmtDate(u.item_modified_date || u.detected_at)}</span>
                  </div>
-                 <span style="font-size:0.82rem;color:#737b8c;">采集检测：${fmtDateTime(u.detected_at)}</span>
+                 <span style="font-size:0.82rem;color:#737b8c;">${tr("采集检测：")}${fmtDateTime(u.detected_at)}</span>
                </div>
-               ${u.change_type === "content_update" && u.item_title ? `<div class="update-title">${escapeHtml(u.item_title)}</div>` : ""}
+               ${u.change_type === "content_update" && u.item_title ? `<div class="update-title">${escapeHtml(uiLocale === "zh-CN" ? u.item_title : productTitle(it))}</div>` : ""}
                ${renderUpdateText(u, "history-entry-summary", "history-entry-diff")}
              </div>
            `
              )
              .join("")}
          </div>`
-      : `<div class="muted">已纳入后台定时监测（每天 04/10/16/22 点），后续每次版本更新、资源包变动或价格调整都将自动追加为历史更新记录。</div>`;
+      : `<div class="muted">${tr("暂无历史记录。后续内容与价格变动将在这里显示。")}</div>`;
 
     content.innerHTML = `
       <div class="media-section-label">
-        <span>SCREENSHOTS (${shots.length})</span>
+        <span>${tr("SCREENSHOTS")} (${shots.length})</span>
       </div>
       <div class="screenshots-strip-wrap">
-        <button class="strip-nav-btn strip-nav-prev" onclick="scrollShotsStrip(-520)" title="向左滑动">‹</button>
+        <button class="strip-nav-btn strip-nav-prev" onclick="scrollShotsStrip(-520)" title="${tr("向左滑动")}">‹</button>
         <div class="screenshots-strip" id="shotsStrip">
-          ${shots.map((u) => `<div class="shot-card" data-url="${escapeHtml(u)}"><img class="skeleton-fill" src="${escapeHtml(u)}" alt="screenshot" draggable="false" loading="lazy" /></div>`).join("")}
+          ${shots.map((u) => `<div class="shot-card" data-url="${escapeHtml(u)}"><img class="skeleton-fill" src="${escapeHtml(u)}" alt="${tr("SCREENSHOTS")}" draggable="false" loading="lazy" /></div>`).join("")}
         </div>
-        <button class="strip-nav-btn strip-nav-next" onclick="scrollShotsStrip(520)" title="向右滑动">›</button>
+        <button class="strip-nav-btn strip-nav-next" onclick="scrollShotsStrip(520)" title="${tr("向右滑动")}">›</button>
       </div>
 
       ${
         it.panorama_url
           ? `<div class="panorama-block">
                <div class="media-section-label">
-                 <span>PANORAMA 全景图预览</span>
-                 <a class="btn btn-ghost btn-sm" href="${escapeHtml(it.panorama_url)}" target="_blank" rel="noopener noreferrer">查看原图 ↗</a>
+                 <span>${tr("PANORAMA 全景图预览")}</span>
+                 <a class="btn btn-ghost btn-sm" href="${escapeHtml(it.panorama_url)}" target="_blank" rel="noopener noreferrer">${tr("查看原图")} ↗</a>
                </div>
                <div class="panorama-stage skeleton-fill" id="panoStage">
                  <div class="panorama-track" id="panoTrack"></div>
@@ -1167,21 +1170,21 @@ async function renderItemDetail(itemId, { force = false } = {}) {
       <div class="detail-bento">
         <div class="bento-col">
           <div class="bento-card">
-            <h3 class="bento-title">详情</h3>
+            <h3 class="bento-title">${tr("详情")}</h3>
             <div class="details-lines">
-              ${it.min_client_version ? `<div>最低支持版本 <strong>${escapeHtml(it.min_client_version)}</strong></div>` : ""}
-              <div>上架日期 <strong>${fmtDateFullCn(it.released_at)}</strong></div>
-              ${contentUpdatedAt(it) ? `<div>内容更新 <strong>${fmtDateFullCn(contentUpdatedAt(it))}</strong></div>` : ""}
-              <div>价格 <strong style="color:#fbbf24;">${fmtPriceLabel(it.current_price)}</strong> <span class="muted">/ 史低 ${fmtPriceLabel(it.lowest_price)}</span></div>
+              ${it.min_client_version ? `<div>${tr("最低支持版本")} <strong>${escapeHtml(it.min_client_version)}</strong></div>` : ""}
+              <div>${tr("上架日期")} <strong>${fmtFullDate(it.released_at)}</strong></div>
+              ${contentUpdatedAt(it) ? `<div>${tr("内容更新")} <strong>${fmtFullDate(contentUpdatedAt(it))}</strong></div>` : ""}
+              <div>${tr("价格")} <strong style="color:#fbbf24;">${fmtPriceLabel(it.current_price)}</strong> <span class="muted">/ ${tr("史低")} ${fmtPriceLabel(it.lowest_price)}</span></div>
             </div>
-            ${it.description ? `<p class="muted" style="margin-top:16px;line-height:1.7;">${escapeHtml(it.description)}</p>` : ""}
+            ${(it.descriptions?.[uiLocale] || it.description) ? `<p class="muted" style="margin-top:16px;line-height:1.7;">${escapeHtml((it.descriptions?.[uiLocale] || it.description))}</p>` : ""}
           </div>
 
           <div class="bento-card">
             <div class="ratings-header">
               <div>
-                <div class="ratings-big-count">${fmtRatingNum(it.rating_count)} Ratings</div>
-                <div class="ratings-sub">(Minecraft Store)</div>
+                <div class="ratings-big-count">${withUnit(fmtRatingNum(it.rating_count), "Ratings")}</div>
+                <div class="ratings-sub">${tr("Minecraft Store")}</div>
               </div>
               <div class="ratings-score-right">
                 ${renderDiamondPips(it.rating_average)}
@@ -1192,7 +1195,7 @@ async function renderItemDetail(itemId, { force = false } = {}) {
           </div>
 
           <div class="bento-card">
-            <h3 class="bento-title">Minecoins 价格变动历史</h3>
+            <h3 class="bento-title">${tr("Minecoins 价格变动历史")}</h3>
             ${buildPriceChartSvg(it.price_history)}
           </div>
         </div>
@@ -1200,16 +1203,16 @@ async function renderItemDetail(itemId, { force = false } = {}) {
         <div class="bento-col">
           <div class="bento-card">
             <h3 class="bento-title">
-              <span>Changelog</span>
-              ${it.version_label ? `<span class="badge badge-cat">包版本 ${escapeHtml(it.version_label)}</span>` : ""}
+              <span>${tr("Changelog")}</span>
+              ${it.version_label ? `<span class="badge badge-cat">${tr("包版本")} ${escapeHtml(it.version_label)}</span>` : ""}
             </h3>
             ${changelogHtml}
           </div>
 
           <div class="bento-card">
             <h3 class="bento-title">
-              <span>历史更新记录</span>
-              <span class="badge badge-update">${(it.update_logs || []).length} 条记录</span>
+              <span>${tr("历史更新记录")}</span>
+              <span class="badge badge-update">${withUnit(fmtRatingNum(it.update_logs?.length), "条记录")}</span>
             </h3>
             ${historyHtml}
           </div>
@@ -1228,8 +1231,8 @@ async function renderItemDetail(itemId, { force = false } = {}) {
     title.textContent = "";
     creatorLink.textContent = "";
     badges.replaceChildren();
-    content.innerHTML = `<div class="empty-state catalog-loading-error">加载详情失败：${escapeHtml(e.message)}
-      <button class="btn btn-secondary" type="button">重试</button></div>`;
+    content.innerHTML = `<div class="empty-state catalog-loading-error">${tr("加载详情失败：")}${escapeHtml(e.message)}
+      <button class="btn btn-secondary" type="button">${tr("重试")}</button></div>`;
     content.querySelector("button").onclick = () => renderItemDetail(itemId, { force: true });
   } finally {
     if (request === detailRequest) view.removeAttribute("aria-busy");
@@ -1313,7 +1316,7 @@ window.closeLightbox = function () {
 };
 
 function buildPriceChartSvg(history) {
-  if (!history || !history.length) return `<div class="muted">暂无价格历史点</div>`;
+  if (!history || !history.length) return `<div class="muted">${tr("暂无价格历史点")}</div>`;
   const w = 620, h = 155, pad = 28;
   const prices = history.map((p) => p.price);
   const minP = Math.min(...prices);
@@ -1329,7 +1332,7 @@ function buildPriceChartSvg(history) {
       (p) => `
       <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#f59e0b" stroke="#0a0b0e" stroke-width="2"></circle>
       <text x="${p.x.toFixed(1)}" y="${(p.y - 10).toFixed(1)}" text-anchor="middle" fill="#e5e7eb" font-size="12">${p.price}</text>
-      <text x="${p.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#737b8c" font-size="11">${fmtDate(p.recorded_at).slice(5)}</text>
+      <text x="${p.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#737b8c" font-size="11">${new Date(p.recorded_at).toLocaleDateString(uiLocale, { month: "2-digit", day: "2-digit" })}</text>
     `
     )
     .join("");
@@ -1396,12 +1399,12 @@ async function saveStoredProfile(view, data) {
 function profileMessage(host, message, action) {
   host.removeAttribute("aria-busy");
   host.innerHTML = `<section class="profile-message">
-    <h1>个人主页</h1>
+    <h1>${tr("个人主页")}</h1>
     <p role="status">${escapeHtml(message)}</p>
     ${action === "login"
-      ? '<button class="btn btn-emerald" onclick="openLoginModal()">登录微软账号</button>'
+      ? `<button class="btn btn-emerald" onclick="openLoginModal()">${tr("登录微软账号")}</button>`
       : action === "retry"
-        ? '<button class="btn btn-secondary" onclick="loadProfile(true)">重试</button>'
+        ? `<button class="btn btn-secondary" onclick="loadProfile(true)">${tr("重试")}</button>`
         : ""}
   </section>`;
 }
@@ -1418,7 +1421,7 @@ function renderProfilePlaceholder(host) {
   host.setAttribute("aria-busy", "true");
   host.innerHTML = `
     <div class="profile-toolbar">
-      <h1>个人主页</h1>
+      <h1>${tr("个人主页")}</h1>
       <div class="profile-toolbar-actions" aria-hidden="true">
         ${skeletonLine("min(10rem, 38vw)")}${skeletonLine("8rem")}
       </div>
@@ -1463,7 +1466,7 @@ window.loadProfile = async function (forceRefresh = false) {
       if (forceRefresh) await loadStatus();
       return;
     }
-    profileMessage(host, "登录后可查看 Xbox 资料、Minecraft 成就和已购内容。", "login");
+    profileMessage(host, tr("登录后可查看 Xbox 资料、Minecraft 成就和已购内容。"), "login");
     return;
   }
   if (view.pending) return view.pending;
@@ -1496,11 +1499,11 @@ window.loadProfile = async function (forceRefresh = false) {
         saveStoredProfile(view, data);
       }
       const warnings = [];
-      if (data.stale) warnings.push("Xbox 资料刷新失败。");
-      if (data.library_stale) warnings.push("已购库刷新失败。");
-      profileRefreshState(host, warnings.length ? warnings.join("") + "正在显示上次保存的数据。" : "");
+      if (data.stale) warnings.push(tr("Xbox 资料刷新失败。"));
+      if (data.library_stale) warnings.push(tr("已购库刷新失败。"));
+      profileRefreshState(host, warnings.length ? warnings.join("") + tr("正在显示上次保存的数据。") : "");
       if (forceRefresh) {
-        if (!warnings.length) showToast("个人资料和已购库已刷新");
+        if (!warnings.length) showToast(tr("个人资料和已购库已刷新"));
         loadStatus();
       }
     })
@@ -1508,10 +1511,10 @@ window.loadProfile = async function (forceRefresh = false) {
       if (profileView !== view) return;
       if (error.status === 401) {
         resetProfileView();
-        profileMessage(host, "微软登录会话已结束。", "login");
+        profileMessage(host, tr("微软登录会话已结束。"), "login");
       } else if (view.data) {
         view.retryAfter = Date.now() + 30_000;
-        profileRefreshState(host, "暂时无法刷新，正在显示上次保存的资料。");
+        profileRefreshState(host, tr("暂时无法刷新，正在显示上次保存的资料。"));
       } else {
         view.retryAfter = Date.now() + 30_000;
         profileMessage(host, error.message, "retry");
@@ -1529,13 +1532,15 @@ function renderProfile(host, data) {
   const titles = data.minecraft_titles || [];
 
   const mins = Number(data.minutes_played || 0);
-  const hoursStr = mins >= 60 ? `${(mins / 60).toFixed(1)} 小时` : `${mins} 分钟`;
+  const hoursStr = mins >= 60
+    ? withUnit((mins / 60).toLocaleString(uiLocale, { maximumFractionDigits: 1 }), "小时")
+    : withUnit(fmtRatingNum(mins), "分钟");
 
-  const statLabelCn = {
-    BlockBrokenTotal: "挖掘方块总数",
-    MobKilledTotal: "击杀生物总数",
-    DistanceTravelledTotal: "累计移动距离",
-    MinutesPlayed: "累计游玩时长",
+  const statLabels = {
+    BlockBrokenTotal: tr("挖掘方块总数"),
+    MobKilledTotal: tr("击杀生物总数"),
+    DistanceTravelledTotal: tr("累计移动距离"),
+    MinutesPlayed: tr("累计游玩时长"),
   };
 
   const heroStatCards = heroStats
@@ -1543,7 +1548,7 @@ function renderProfile(host, data) {
     .map(
       (st) => `
       <div class="stat-card">
-        <div class="stat-card-label">${escapeHtml(statLabelCn[st.key] || st.label)}</div>
+        <div class="stat-card-label">${escapeHtml(statLabels[st.key] || st.label)}</div>
         <div class="stat-card-value">${fmtRatingNum(st.value)}</div>
       </div>
     `
@@ -1564,18 +1569,18 @@ function renderProfile(host, data) {
           <div class="title-row-head">
             <div>
               <div class="title-row-name">${escapeHtml(t.name)}</div>
-              <div class="profile-row-meta">${escapeHtml((t.devices || []).join(" / ") || "平台未知")} · ${escapeHtml(fmtDate(t.last_played))}</div>
+              <div class="profile-row-meta">${escapeHtml((t.devices || []).join(" / ") || tr("平台未知"))} · ${escapeHtml(fmtDate(t.last_played))}</div>
             </div>
-            <span class="badge badge-cat">${fmtRatingNum(t.current_achievements)} 成就 · ${fmtRatingNum(t.current_gamerscore)}/${fmtRatingNum(t.total_gamerscore)} G</span>
+            <span class="badge badge-cat">${tr("成就 {0} 项", fmtRatingNum(t.current_achievements))} · ${fmtRatingNum(t.current_gamerscore)}/${fmtRatingNum(t.total_gamerscore)} G</span>
           </div>
-          <div class="ach-bar-track" role="progressbar" aria-label="成就进度" aria-valuenow="${progress}">
+          <div class="ach-bar-track" role="progressbar" aria-label="${tr("成就进度")}" aria-valuenow="${progress}">
             <div class="ach-bar-fill" style="width:${progress}%;"></div>
           </div>
         </div>
       `;
         })
         .join("")
-    : `<div class="muted">暂未拉取到 Minecraft 平台游玩记录</div>`;
+    : `<div class="muted">${tr("暂未拉取到 Minecraft 平台游玩记录")}</div>`;
 
   const recentOwnedHtml = (lib.recently_updated_owned || []).length
     ? (lib.recently_updated_owned || [])
@@ -1584,22 +1589,22 @@ function renderProfile(host, data) {
         <button class="title-row-card profile-owned-item" type="button" data-item-id="${escapeHtml(it.id)}">
           ${it.thumbnail_url ? `<img class="list-thumb skeleton-fill" src="${escapeHtml(it.thumbnail_url)}" alt="" loading="lazy" />` : ""}
           <span class="profile-owned-copy">
-            <strong class="title-row-name">${escapeHtml(it.title)}</strong>
-            <span class="profile-row-meta">${escapeHtml(it.creator_name)} · 更新于 ${escapeHtml(fmtDate(it.last_modified_date))}</span>
+            <strong class="title-row-name">${escapeHtml(productTitle(it))}</strong>
+            <span class="profile-row-meta">${escapeHtml(it.creator_name)} · ${escapeHtml(tr("更新于 {0}", fmtDate(it.last_modified_date)))}</span>
           </span>
           <span class="badge badge-cat">${escapeHtml(categoryName(it.category))}</span>
         </button>
       `
         )
         .join("")
-    : `<div class="muted">暂无已购模组记录</div>`;
+    : `<div class="muted">${tr("暂无已购模组记录")}</div>`;
 
   host.innerHTML = `
     <div class="profile-toolbar">
-      <h1>个人主页</h1>
+      <h1>${tr("个人主页")}</h1>
       <div class="profile-toolbar-actions">
-        <div class="profile-freshness">Xbox 资料更新于 <time datetime="${escapeHtml(data.fetched_at)}">${escapeHtml(fmtDateTime(data.fetched_at))}</time></div>
-        <button class="btn btn-secondary profile-refresh" type="button" onclick="loadProfile(true)">刷新资料和库存</button>
+        <div class="profile-freshness">${tr("Xbox 资料更新于")} <time datetime="${escapeHtml(data.fetched_at)}">${escapeHtml(fmtDateTime(data.fetched_at))}</time></div>
+        <button class="btn btn-secondary profile-refresh" type="button" onclick="loadProfile(true)">${tr("刷新资料和库存")}</button>
       </div>
     </div>
     <div class="profile-notice hidden" role="status"></div>
@@ -1608,22 +1613,22 @@ function renderProfile(host, data) {
         ${p.avatar_url ? `<img class="profile-avatar skeleton-fill" src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(p.gamertag)}" />` : `<div class="profile-avatar"></div>`}
         <div>
           <div class="profile-name-row">
-            <h2 class="profile-gamertag">${escapeHtml(p.gamertag || state.status?.account?.gamertag || "Xbox 玩家")}</h2>
+            <h2 class="profile-gamertag">${escapeHtml(p.gamertag || state.status?.account?.gamertag || tr("Xbox 玩家"))}</h2>
             ${p.account_tier ? `<span class="badge badge-cat">${escapeHtml(p.account_tier)}</span>` : ""}
             ${p.reputation ? `<span class="badge badge-owned">${escapeHtml(p.reputation)}</span>` : ""}
           </div>
           ${p.bio ? `<p class="profile-bio">${escapeHtml(p.bio)}</p>` : ""}
-          ${p.xuid || p.playfab_id ? `<details class="profile-ids"><summary>账号标识</summary><div>XUID ${escapeHtml(p.xuid || "-")} · PlayFab ${escapeHtml(p.playfab_id || "-")}</div></details>` : ""}
+          ${p.xuid || p.playfab_id ? `<details class="profile-ids"><summary>${tr("账号标识")}</summary><div>XUID ${escapeHtml(p.xuid || "-")} · PlayFab ${escapeHtml(p.playfab_id || "-")}</div></details>` : ""}
         </div>
       </div>
 
       <div class="profile-hero-metrics">
         <div class="hero-metric-box">
-          <div class="hero-metric-label">Xbox 总玩家分数</div>
+          <div class="hero-metric-label">${tr("Xbox 总玩家分数")}</div>
           <div class="hero-metric-val" style="color:#4ade80;">${fmtRatingNum(p.gamerscore)} G</div>
         </div>
         <div class="hero-metric-box">
-          <div class="hero-metric-label">Minecoins 余额</div>
+          <div class="hero-metric-label">${tr("Minecoins 余额")}</div>
           <div class="hero-metric-val" style="color:#fbbf24;">${fmtRatingNum(data.minecoins)} MC</div>
         </div>
       </div>
@@ -1631,14 +1636,14 @@ function renderProfile(host, data) {
 
     <div class="stats-grid-4">
       <div class="stat-card">
-        <div class="stat-card-label">已购资产库估值</div>
+        <div class="stat-card-label">${tr("已购资产库估值")}</div>
         <div class="stat-card-value" style="color:#fbbf24;">${fmtRatingNum(libValMc)} MC</div>
-        <div class="stat-card-sub">共 ${lib.total_owned || 0} 项市场商品</div>
+        <div class="stat-card-sub">${withUnit(fmtRatingNum(lib.total_owned), "项市场商品")}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-card-label">Minecraft 累计游玩</div>
+        <div class="stat-card-label">${tr("Minecraft 累计游玩")}</div>
         <div class="stat-card-value" style="color:#38bdf8;">${hoursStr}</div>
-        <div class="stat-card-sub">来自 Xbox Live 统计</div>
+        <div class="stat-card-sub">${tr("来自 Xbox Live 统计")}</div>
       </div>
       ${heroStatCards}
     </div>
@@ -1646,15 +1651,15 @@ function renderProfile(host, data) {
     <div class="profile-bento">
       <div class="panel-card">
         <div class="panel-head">
-          <h2>Minecraft 成就</h2>
+          <h2>${tr("Minecraft 成就")}</h2>
         </div>
         ${titlesHtml}
       </div>
 
       <div class="panel-card">
         <div class="panel-head">
-          <h2>已购内容</h2>
-          <button class="btn btn-ghost btn-sm" onclick="switchTab('owned')">查看全部</button>
+          <h2>${tr("已购内容")}</h2>
+          <button class="btn btn-ghost btn-sm" onclick="switchTab('owned')">${tr("查看全部")}</button>
         </div>
         ${catBreakdown ? `<div class="profile-categories">${catBreakdown}</div>` : ""}
         ${recentOwnedHtml}
@@ -1693,9 +1698,9 @@ async function loadUpdates({ background = false } = {}) {
   }
   const paint = data => {
     if (request !== updatesRequest) return;
-    summary.textContent = `共 ${data.updates.length} 条记录`;
+    summary.textContent = withUnit(fmtRatingNum(data.updates.length), "条记录");
     if (!data.updates.length) {
-      list.innerHTML = `<div class="empty-state">暂无符合条件的更新记录。</div>`;
+      list.innerHTML = `<div class="empty-state">${tr("暂无符合条件的更新记录。")}</div>`;
       return;
     }
     list.innerHTML = data.updates
@@ -1705,15 +1710,15 @@ async function loadUpdates({ background = false } = {}) {
           <div>
             <div class="update-header">
               ${changeTypeBadge(u.change_type)}
-              ${u.is_owned ? `<span class="badge badge-owned">已拥有</span>` : ""}
+              ${u.is_owned ? `<span class="badge badge-owned">${tr("已拥有")}</span>` : ""}
               <span class="badge badge-cat">${escapeHtml(categoryName(u.category))}</span>
-              <span class="update-title">${escapeHtml(u.item_title)}</span>
+              <span class="update-title">${escapeHtml(productTitle(u))}</span>
             </div>
             ${renderUpdateText(u, "update-summary", "update-diff")}
           </div>
           <div class="update-time">
-            <div>检测：${fmtDateTime(u.detected_at)}</div>
-            <div>修改：${fmtDate(u.item_modified_date)}</div>
+            <div>${tr("检测：")}${fmtDateTime(u.detected_at)}</div>
+            <div>${tr("修改：")}${fmtDate(u.item_modified_date)}</div>
           </div>
         </div>
       `
@@ -1725,8 +1730,8 @@ async function loadUpdates({ background = false } = {}) {
     paint(await fetchMarket(`api/updates?${params.toString()}`, {}, paint, { force: background }));
   } catch (e) {
     if (request !== updatesRequest || !showPlaceholder) return;
-    list.innerHTML = `<div class="empty-state catalog-loading-error">加载失败：${escapeHtml(e.message)}
-      <button class="btn btn-secondary" onclick="loadUpdates()">重试</button></div>`;
+    list.innerHTML = `<div class="empty-state catalog-loading-error">${tr("加载失败：")}${escapeHtml(e.message)}
+      <button class="btn btn-secondary" onclick="loadUpdates()">${tr("重试")}</button></div>`;
   } finally {
     if (request === updatesRequest) list.removeAttribute("aria-busy");
   }
@@ -1739,8 +1744,8 @@ window.openLoginModal = function () {
   body.removeAttribute("aria-busy");
   body.innerHTML = `
     <div style="text-align:center;padding:10px 0;">
-      <p class="muted" style="margin-bottom:18px;">点击下方按钮生成微软官方设备码，完成 Xbox Live 与 PlayFab (20CA2) 授权。</p>
-      <button class="btn btn-emerald" onclick="startDeviceLogin()">生成微软登录设备码</button>
+      <p class="muted" style="margin-bottom:18px;">${tr("点击下方按钮生成微软官方设备码，完成 Xbox Live 与 PlayFab (20CA2) 授权。")}</p>
+      <button class="btn btn-emerald" onclick="startDeviceLogin()">${tr("生成微软登录设备码")}</button>
     </div>
   `;
 };
@@ -1771,17 +1776,25 @@ window.startDeviceLogin = async function () {
     const code = res.user_code;
     body.innerHTML = `
       <div>
-        <div class="muted">第 1 步：复制下方 8 位设备码</div>
+        <div class="muted">${tr("第 1 步：复制下方 8 位设备码")}</div>
         <div class="device-code-box">
           <div class="device-code-value">${escapeHtml(code)}</div>
           <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${escapeHtml(code)}');showToast('已复制设备码')">复制设备码</button>
-            <a class="btn btn-emerald btn-sm" href="${escapeHtml(uri)}" target="_blank" rel="noopener noreferrer">打开微软验证页面 ↗</a>
+            <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${escapeHtml(code)}');showToast(tr('已复制设备码'))">${tr("复制设备码")}</button>
+            <a class="btn btn-emerald btn-sm" href="${escapeHtml(uri)}" target="_blank" rel="noopener noreferrer">${tr("打开微软验证页面")} ↗</a>
           </div>
         </div>
-        <div id="pollStatus" class="muted" style="text-align:center;">第 2 步：在微软页面输入设备码并登录，本页正在自动等待授权完成...</div>
+        <div id="pollStatus" class="muted" style="text-align:center;">${tr("第 2 步：在微软页面输入设备码并登录，本页正在自动等待授权完成...")}</div>
       </div>
     `;
+    function offerNewCode(message) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-secondary btn-sm";
+      retry.textContent = tr("重新获取代码");
+      retry.onclick = startDeviceLogin;
+      pollStatus.replaceChildren(message, document.createElement("br"), retry);
+    }
     const intervalMs = Math.max(4, res.interval || 5) * 1000;
     const expiresAt = Date.now() + res.expires_in * 1000;
     const pollStatus = document.getElementById("pollStatus");
@@ -1809,42 +1822,42 @@ window.startDeviceLogin = async function () {
         } else if (poll.status === "authorized") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
-          showToast(`欢迎 ${poll.gamertag}！正在同步你的 Add-On 与市场数据`, 5000);
+          showToast(tr("欢迎 {0}！正在同步你的 Add-On 与市场数据", poll.gamertag), 5000);
           closeLoginModal();
           await loadStatus();
           setTimeout(() => { loadStatus(); loadItems({ background: true }); }, 3500);
         } else if (poll.status === "expired_token" || poll.status === "access_denied") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
-          pollStatus.textContent = "设备码已过期或被取消，请重新生成。";
+          offerNewCode(tr("设备码已过期或被取消，请重新生成。"));
         }
       } catch (err) {
         if (request !== deviceLoginRequest) return;
         const transient = err instanceof TypeError || err.name === "TimeoutError" ||
           [502, 503, 504].includes(err.status);
         if (transient && Date.now() < expiresAt) {
-          pollStatus.textContent = "连接暂时中断，正在自动重试，请保留此页面。";
+          pollStatus.textContent = tr("连接暂时中断，正在自动重试，请保留此页面。");
           return;
         }
         clearInterval(state.pollTimer);
         state.pollTimer = null;
-        pollStatus.textContent = Date.now() >= expiresAt
-          ? "设备码已过期，请重新生成。" : `授权失败：${err.message}`;
+        offerNewCode(Date.now() >= expiresAt
+          ? tr("设备码已过期，请重新生成。") : `${tr("授权失败：")}${err.message}`);
       } finally {
         waitingForPoll = false;
       }
     }, intervalMs);
   } catch (e) {
     if (request !== deviceLoginRequest) return;
-    body.innerHTML = `<div class="empty-state catalog-loading-error">获取设备码失败：${escapeHtml(e.message)}
-      <button class="btn btn-secondary" onclick="startDeviceLogin()">重试</button></div>`;
+    body.innerHTML = `<div class="empty-state catalog-loading-error">${tr("获取设备码失败：")}${escapeHtml(e.message)}
+      <button class="btn btn-secondary" onclick="startDeviceLogin()">${tr("重试")}</button></div>`;
   } finally {
     if (request === deviceLoginRequest) body.removeAttribute("aria-busy");
   }
 };
 
 window.logoutMs = async function () {
-  if (!confirm("确定要退出此浏览器的微软账号吗？")) return;
+  if (!confirm(tr("确定要退出此浏览器的微软账号吗？"))) return;
   try {
     await apiFetch("api/auth/logout", { method: "POST" });
     resetProfileView();

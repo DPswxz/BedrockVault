@@ -18,9 +18,9 @@ async function refreshShell() {
       const response = await fetch(SHELL, { credentials: "omit", cache: "no-cache" });
       if (!response.ok) throw new Error("App shell unavailable");
       const html = await response.clone().text();
-      const assets = [...html.matchAll(/\b(?:src|href)="(static\/(?:app\.js|styles\.css)\?v=\d+)"/g)]
+      const assets = [...html.matchAll(/\b(?:src|href)="(static\/(?:app\.js|i18n\.js|styles\.css)\?v=\d+)"/g)]
         .map(match => new Request(new URL(match[1], ROOT), { credentials: "omit" }));
-      if (assets.length !== 2) throw new Error("App assets unavailable");
+      if (assets.length !== 3) throw new Error("App assets unavailable");
       assets.push(new Request(MINECOIN, { credentials: "omit" }));
       const cache = await caches.open(SHELL_CACHE);
       const missing = (await Promise.all(assets.map(async asset => await cache.match(asset) ? null : asset))).filter(Boolean);
@@ -128,7 +128,7 @@ self.addEventListener("fetch", event => {
   } else if (request.destination === "image" && (localCover(url) || remoteArtwork(url))) {
     event.respondWith(serveArtwork(event, url).catch(() => fetch(request)));
   } else if (url.origin === ROOT.origin && (url.pathname === MINECOIN.pathname ||
-    ["static/app.js", "static/styles.css"].some(asset => url.pathname === new URL(asset, ROOT).pathname))) {
+    ["static/i18n.js", "static/app.js", "static/styles.css"].some(asset => url.pathname === new URL(asset, ROOT).pathname))) {
     event.respondWith(caches.open(SHELL_CACHE).then(cache => cache.match(request))
       .then(saved => saved || fetch(request)).catch(() => fetch(request)));
   }

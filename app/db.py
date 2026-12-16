@@ -323,6 +323,24 @@ CONTENT_UPDATE_DATE_SQL = """
 """
 
 
+def market_translations(raw, field="Title"):
+    """Return only the localized strings used by the client, never the raw catalog payload."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    values = raw.get(field) if isinstance(raw, dict) else None
+    if not isinstance(values, dict):
+        return {}
+    english = next((values.get(key) for key in ("en-US", "en-GB", "NEUTRAL", "neutral")
+                    if isinstance(values.get(key), str) and values[key].strip()), "")
+    japanese = values.get("ja-JP")
+    if not isinstance(japanese, str) or not japanese.strip():
+        japanese = english
+    return {"en-US": english, "ja-JP": japanese}
+
+
 def query_items(
     search: str = "",
     category: str = "",
@@ -469,7 +487,7 @@ def query_items(
             d["tags"] = json.loads(d.pop("tags_json", "[]") or "[]")
             d["screenshots"] = json.loads(d.pop("screenshots_json", "[]") or "[]")
             d["media_checked"] = d.pop("media_checked_revision") == d["last_modified_date"]
-            d.pop("raw_json", None)
+            d["titles"] = market_translations(d.pop("raw_json", None))
             d["is_on_sale"] = bool(d["is_on_sale"])
             d["is_owned"] = bool(d["is_owned"])
             items.append(d)
@@ -531,6 +549,8 @@ def get_item_detail(item_id: str, account_key: Optional[str] = None) -> Optional
         item["min_client_version"] = min_ver
         item["is_on_sale"] = bool(item["is_on_sale"])
         item["is_owned"] = bool(item["is_owned"])
+        item["titles"] = market_translations(raw_obj)
+        item["descriptions"] = market_translations(raw_obj, "Description")
         item.pop("raw_json", None)
 
         prices = [
@@ -576,7 +596,7 @@ def query_update_logs(
         rows = conn.execute(
             f"""
             SELECT
-                u.*,
+                u.*, i.raw_json,
                 COALESCE(i.thumbnail_url, '') AS thumbnail_url,
                 COALESCE(i.category, 'Other') AS category,
                 COALESCE(i.creator_name, '') AS creator_name,
@@ -594,6 +614,7 @@ def query_update_logs(
         for r in rows:
             d = dict(r)
             d["is_owned"] = bool(d["is_owned"])
+            d["titles"] = market_translations(d.pop("raw_json", None))
             res.append(d)
         return res
 
@@ -717,7 +738,7 @@ def get_owned_library_summary(account_key: str) -> Dict[str, Any]:
         ).fetchall()
         recent_owned = conn.execute(
             """
-            SELECT i.id, i.title, i.category, i.creator_name, i.thumbnail_url, i.current_price, i.last_modified_date
+            SELECT i.id, i.title, i.category, i.creator_name, i.thumbnail_url, i.current_price, i.last_modified_date, i.raw_json
             FROM account_owned_items o
             INNER JOIN items i ON i.id = o.item_id
             WHERE o.account_key = ?
@@ -730,5 +751,8 @@ def get_owned_library_summary(account_key: str) -> Dict[str, Any]:
             "total_minecoins_value": int(val_row["total_mc"] or 0),
             "original_minecoins_value": int(val_row["orig_mc"] or 0),
             "by_category": [dict(r) for r in cat_rows],
-            "recently_updated_owned": [dict(r) for r in recent_owned],
+            "recently_updated_owned": [
+                {**{k: r[k] for k in r.keys() if k != "raw_json"}, "titles": market_translations(r["raw_json"])}
+                for r in recent_owned
+            ],
         }

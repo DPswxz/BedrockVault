@@ -105,7 +105,7 @@ def compute_next_sync_slot(times: List[str]) -> Tuple[datetime, str]:
 
 DEFAULT_CATALOG = dict(category="Add-On", include_texture_packs=True, only_paid=True, sort="popular_desc")
 CARD_FIELDS = (
-    "id", "title", "creator_name", "category", "thumbnail_url", "screenshots", "media_checked",
+    "id", "title", "titles", "creator_name", "category", "thumbnail_url", "screenshots", "media_checked",
     "current_price", "discount_percent", "is_on_sale", "is_owned", "rating_average", "rating_count",
     "last_modified_date", "released_at", "content_updated_at",
 )
@@ -129,7 +129,7 @@ def catalog_cards(result: dict) -> dict:
 
 
 def market_version(updated_at: str | None) -> str:
-    return digest(json.dumps([updated_at, get_setting("chunk_popular_synced_at"), CREATOR_DIRECTORY_REVISION]))
+    return digest(json.dumps(["localized-v1", updated_at, get_setting("chunk_popular_synced_at"), CREATOR_DIRECTORY_REVISION]))
 
 
 @lru_cache(maxsize=2)
@@ -345,11 +345,12 @@ async def api_status(request: Request, response: Response, watch_profile: bool =
 @app.get("/api/creators")
 def api_creators(response: Response, limit: int = Query(default=25, ge=1, le=100), all_creators: bool = Query(default=False)):
     response.headers["X-Bedrock-Market-Version"] = market_version(get_market_updated_at())
-    creators = list_top_creators(limit=None if all_creators else limit)
+    creators = list_top_creators(limit=None)
     for creator in creators:
         creator["aliases"] = creator_group_aliases(creator["creator_name"])
         creator["website_url"] = studio_website(creator["creator_name"])
-    return {"creators": creators}
+    creators.sort(key=lambda creator: not creator["website_url"])
+    return {"creators": creators if all_creators else creators[:limit]}
 
 
 @app.get("/api/items")
